@@ -243,11 +243,19 @@ export const api = {
       console.log('✓ Reserva guardada exitosamente en Firestore:', finalRes.id, finalRes.code);
 
       // Log creation in Firestore Activity Logs
+      const deptLog = finalRes.department
+        ? `${finalRes.department === 'dpto2' ? 'DPTO 2' : 'DPTO 1'} | `
+        : '';
+      const breakdownLog =
+        finalRes.adultsCount !== undefined
+          ? ` (${finalRes.adultsCount} May.${finalRes.minorsCount ? `, ${finalRes.minorsCount} Men. 3-17` : ''}${finalRes.infantsCount ? `, ${finalRes.infantsCount} Niñ. 0-2` : ''})`
+          : '';
+
       await this.logActivity({
         id: `log-${Date.now()}`,
         action: 'creacion_reserva',
         title: `Nueva solicitud de reserva creada (${finalRes.code})`,
-        details: `Huésped: ${finalRes.guestName} | Fechas: ${finalRes.checkIn} al ${finalRes.checkOut} (${finalRes.nights} noches) | Total: $${finalRes.totalPrice.toLocaleString('es-AR')}`,
+        details: `${deptLog}Huésped: ${finalRes.guestName} (${finalRes.guestsCount} pers.${breakdownLog}) | Fechas: ${finalRes.checkIn} al ${finalRes.checkOut} (${finalRes.nights} noches) | Total: $${finalRes.totalPrice.toLocaleString('es-AR')}`,
         performedBy: finalRes.specialRequests?.includes('Manualmente por Rodrigo')
           ? 'Rodrigo Sanz (Admin)'
           : 'Huésped en Línea',

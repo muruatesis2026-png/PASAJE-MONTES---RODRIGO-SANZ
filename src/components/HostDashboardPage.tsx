@@ -67,6 +67,8 @@ import {
   Store,
   Edit2,
   MapPin,
+  Building2,
+  Minus,
 } from 'lucide-react';
 
 interface HostDashboardPageProps {
@@ -106,7 +108,7 @@ const PROMO_PRESETS = [
   {
     title: '🏖️ Escapada Fin de Semana',
     badge: 'Escapada Finde',
-    text: 'Desconectate en Cruz del Eje. Departamento completo con cochera cubierta.',
+    text: 'Desconectate en Cruz del Eje. 2 departamentos completos con cochera cubierta.',
     mobileText: 'Cochera techada incluida.',
     theme: 'amber' as PromoBannerTheme,
     icon: 'heart' as PromoBannerIcon,
@@ -256,6 +258,7 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
 
   // Filters & Search
   const [statusFilter, setStatusFilter] = useState<'all' | 'pendiente_sena' | 'confirmada' | 'cancelada'>('all');
+  const [departmentFilter, setDepartmentFilter] = useState<'all' | DepartmentId>('all');
   const [searchQuery, setSearchQuery] = useState('');
 
   // Notifications / copied state
@@ -269,10 +272,57 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
   const [newCheckIn, setNewCheckIn] = useState('');
   const [newCheckOut, setNewCheckOut] = useState('');
   const [newDepartment, setNewDepartment] = useState<DepartmentId>('dpto1');
-  const [newGuestsCount, setNewGuestsCount] = useState(2);
+  const [newAdultsCount, setNewAdultsCount] = useState(2);
+  const [newMinorsCount, setNewMinorsCount] = useState(0);
+  const [newInfantsCount, setNewInfantsCount] = useState(0);
   const [newStatus, setNewStatus] = useState<Reservation['status']>('confirmada');
   const [newStayReason, setNewStayReason] = useState('');
   const [newNotes, setNewNotes] = useState('');
+
+  const newCurrentDepartment = DEPARTMENTS.find((d) => d.id === newDepartment) || DEPARTMENTS[0];
+  const newGuestsCount = Math.max(1, newAdultsCount + newMinorsCount + newInfantsCount);
+
+  const handleManualDepartmentChange = (nextDept: DepartmentId) => {
+    setNewDepartment(nextDept);
+    const targetDept = DEPARTMENTS.find((d) => d.id === nextDept) || DEPARTMENTS[0];
+    const maxAllowed = targetDept.maxGuests;
+
+    let nextAdults = Math.max(1, newAdultsCount);
+    let nextMinors = Math.max(0, newMinorsCount);
+    let nextInfants = Math.max(0, newInfantsCount);
+    const total = nextAdults + nextMinors + nextInfants;
+
+    if (total > maxAllowed) {
+      let excess = total - maxAllowed;
+      const infantDrop = Math.min(nextInfants, excess);
+      nextInfants -= infantDrop;
+      excess -= infantDrop;
+      if (excess > 0) {
+        const minorDrop = Math.min(nextMinors, excess);
+        nextMinors -= minorDrop;
+        excess -= minorDrop;
+      }
+      if (excess > 0) {
+        nextAdults = Math.max(1, nextAdults - excess);
+      }
+      setNewAdultsCount(nextAdults);
+      setNewMinorsCount(nextMinors);
+      setNewInfantsCount(nextInfants);
+    }
+  };
+
+  const handleUpdateManualGuests = (next: { adults?: number; minors?: number; infants?: number }) => {
+    const maxAllowed = newCurrentDepartment.maxGuests;
+    const candidateAdults = Math.max(1, next.adults ?? newAdultsCount);
+    const candidateMinors = Math.max(0, next.minors ?? newMinorsCount);
+    const candidateInfants = Math.max(0, next.infants ?? newInfantsCount);
+
+    if (candidateAdults + candidateMinors + candidateInfants <= maxAllowed) {
+      setNewAdultsCount(candidateAdults);
+      setNewMinorsCount(candidateMinors);
+      setNewInfantsCount(candidateInfants);
+    }
+  };
 
   // Settings form state
   const [editPrice, setEditPrice] = useState(45000);
@@ -884,6 +934,9 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
       guestsCount: newGuestsCount,
       department: deptObj.id,
       departmentLabel: deptObj.label,
+      adultsCount: newAdultsCount,
+      minorsCount: newMinorsCount,
+      infantsCount: newInfantsCount,
       estimatedArrival: '16:00 hs',
       specialRequests: newNotes.trim() ? `[Cargada Manualmente]: ${newNotes.trim()}` : '[Cargada Manualmente por Rodrigo]',
       pricePerNight,
@@ -902,7 +955,7 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
     const saved = await api.createReservation(manualRes);
     setReservations((prev) => [saved, ...prev]);
     setActiveTab('reservas');
-    showTemporaryNotice(`¡Reserva ${saved.code} para ${saved.guestName} agregada con éxito!`);
+    showTemporaryNotice(`¡Reserva ${saved.code} para ${saved.guestName} (${deptObj.name}) agregada con éxito!`);
 
     // Reset fields
     setNewGuestName('');
@@ -910,6 +963,10 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
     setNewGuestEmail('');
     setNewCheckIn('');
     setNewCheckOut('');
+    setNewDepartment('dpto1');
+    setNewAdultsCount(2);
+    setNewMinorsCount(0);
+    setNewInfantsCount(0);
     setNewStayReason('');
     setNewNotes('');
   };
@@ -931,7 +988,11 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
       'Check-in',
       'Check-out',
       'Noches',
-      'Huespedes',
+      'Departamento',
+      'Huespedes_Total',
+      'Mayores',
+      'Menores_3_17',
+      'Ninos_0_2',
       'Llegada',
       'Total',
       'Sena_50',
@@ -952,7 +1013,11 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
       `"${r.checkIn}"`,
       `"${r.checkOut}"`,
       r.nights,
+      `"${r.department === 'dpto2' ? 'DPTO 2' : r.department === 'dpto1' ? 'DPTO 1' : 'Sin asignar'}"`,
       r.guestsCount,
+      r.adultsCount !== undefined ? r.adultsCount : r.guestsCount,
+      r.minorsCount ?? 0,
+      r.infantsCount ?? 0,
       `"${r.estimatedArrival}"`,
       r.totalPrice,
       r.depositAmount,
@@ -1000,6 +1065,7 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
   // Filtered reservations
   const filteredReservations = reservations
     .filter((r) => (statusFilter === 'all' ? true : r.status === statusFilter))
+    .filter((r) => (departmentFilter === 'all' ? true : r.department === departmentFilter))
     .filter((r) => {
       if (!searchQuery) return true;
       const q = searchQuery.toLowerCase();
@@ -1007,7 +1073,9 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
         r.code.toLowerCase().includes(q) ||
         r.guestName.toLowerCase().includes(q) ||
         r.guestEmail.toLowerCase().includes(q) ||
-        r.guestPhone.toLowerCase().includes(q)
+        r.guestPhone.toLowerCase().includes(q) ||
+        (r.departmentLabel || '').toLowerCase().includes(q) ||
+        (r.department || '').toLowerCase().includes(q)
       );
     });
 
@@ -1096,11 +1164,15 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
   const avgNightsPerStay = confirmedList.length > 0 ? (totalNightsBooked / confirmedList.length).toFixed(1) : '0';
   const avgStayPrice = confirmedList.length > 0 ? Math.round(totalIncomeExpected / confirmedList.length) : 0;
 
-  // Capacity breakdown (guestsCount: 1, 2, 3, 4)
+  // Capacity breakdown (guestsCount: 1, 2, 3, 4) & department breakdown
   const count1Guest = reservations.filter((r) => r.guestsCount === 1).length;
   const count2Guests = reservations.filter((r) => r.guestsCount === 2).length;
   const count3Guests = reservations.filter((r) => r.guestsCount === 3).length;
   const count4Guests = reservations.filter((r) => r.guestsCount >= 4).length;
+
+  const countDpto1 = reservations.filter((r) => r.department === 'dpto1').length;
+  const countDpto2 = reservations.filter((r) => r.department === 'dpto2').length;
+  const countDptoLegacy = reservations.filter((r) => !r.department).length;
 
   // Monthly revenue stats for Bar Chart
   const monthlyStats = React.useMemo(() => {
@@ -1395,14 +1467,14 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
 
           <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-1">
             <div className="flex items-center justify-between text-slate-400 text-xs font-semibold uppercase">
-              <span>Tarifa Activa</span>
+              <span>Tarifas Activas (2 Dptos)</span>
               <Settings className="w-4 h-4 text-slate-400" />
             </div>
             <p className="text-2xl font-black text-[#4D7080]">
               {formatCurrency(settings.baseNightPrice)}
             </p>
             <p className="text-[11px] text-slate-500">
-              Por noche · Bonificación del {settings.discountPercentage}% (3+ noches)
+              Base 2 pers. (hasta 4 pers.) · Bonif. {settings.discountPercentage}% (3+ noches)
             </p>
           </div>
         </div>
@@ -1634,17 +1706,18 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
                           isManuallyBlocked
                             ? `Día ${dayStr}: Bloqueado manualmente. Clic para desbloquear.`
                             : booking
-                            ? `Día ${dayStr}: Reservado por ${booking.guestName} (${booking.code})`
+                            ? `Día ${dayStr}: Reservado por ${booking.guestName} (${booking.code}${booking.department ? ` · ${booking.department === 'dpto2' ? 'DPTO 2' : 'DPTO 1'}` : ''})`
                             : `Día ${dayStr}: Disponible. Clic para bloquear.`
                         }
                       >
-                        <div className="flex items-center justify-between">
+                        <div className="flex items-center justify-between gap-1">
                           <span className="font-bold text-xs">{dayNum}</span>
                           {isManuallyBlocked && (
                             <Ban className="w-3.5 h-3.5 text-white" />
                           )}
                           {booking && (
-                            <span className="text-[9px] font-bold bg-purple-700 text-white px-1 rounded">
+                            <span className="text-[9px] font-bold bg-purple-700 text-white px-1 rounded truncate">
+                              {booking.department === 'dpto2' ? 'D2 · ' : booking.department === 'dpto1' ? 'D1 · ' : ''}
                               {booking.code}
                             </span>
                           )}
@@ -1732,59 +1805,102 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
         {activeTab === 'reservas' && (
           <div className="bg-white rounded-3xl p-6 shadow-sm border border-slate-200/80 space-y-6">
             {/* Table Filters & Search */}
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-              <div className="flex items-center gap-1.5 w-full sm:w-auto">
+            <div className="space-y-3">
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
+                <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto">
+                  <button
+                    onClick={() => setStatusFilter('all')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                      statusFilter === 'all'
+                        ? 'bg-slate-800 text-white'
+                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    }`}
+                  >
+                    Todas ({reservations.length})
+                  </button>
+                  <button
+                    onClick={() => setStatusFilter('confirmada')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                      statusFilter === 'confirmada'
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                    }`}
+                  >
+                    Confirmadas ({confirmedList.length})
+                  </button>
+                  <button
+                    onClick={() => setStatusFilter('pendiente_sena')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                      statusFilter === 'pendiente_sena'
+                        ? 'bg-amber-500 text-white'
+                        : 'bg-amber-50 text-amber-800 hover:bg-amber-100'
+                    }`}
+                  >
+                    Pendientes ({pendingList.length})
+                  </button>
+                  <button
+                    onClick={() => setStatusFilter('cancelada')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                      statusFilter === 'cancelada'
+                        ? 'bg-red-600 text-white'
+                        : 'bg-red-50 text-red-800 hover:bg-red-100'
+                    }`}
+                  >
+                    Canceladas ({cancelledList.length})
+                  </button>
+                </div>
+
+                <div className="relative w-full sm:w-72">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                  <input
+                    type="text"
+                    placeholder="Buscar por código, huésped, depto..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#4D7080]"
+                  />
+                </div>
+              </div>
+
+              {/* Department filter bar */}
+              <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 text-xs">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1 mr-1">
+                  <Building2 className="w-3.5 h-3.5 text-[#4D7080]" />
+                  <span>Unidad:</span>
+                </span>
                 <button
-                  onClick={() => setStatusFilter('all')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${
-                    statusFilter === 'all'
-                      ? 'bg-slate-800 text-white'
+                  type="button"
+                  onClick={() => setDepartmentFilter('all')}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                    departmentFilter === 'all'
+                      ? 'bg-[#4D7080] text-white'
                       : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                   }`}
                 >
-                  Todas ({reservations.length})
+                  Todos ({reservations.length})
                 </button>
                 <button
-                  onClick={() => setStatusFilter('confirmada')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${
-                    statusFilter === 'confirmada'
-                      ? 'bg-emerald-600 text-white'
-                      : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                  type="button"
+                  onClick={() => setDepartmentFilter('dpto1')}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                    departmentFilter === 'dpto1'
+                      ? 'bg-[#4D7080] text-white'
+                      : 'bg-sky-50 text-sky-800 hover:bg-sky-100 border border-sky-200/70'
                   }`}
                 >
-                  Confirmadas ({confirmedList.length})
+                  DPTO 1 · Máx. 3 pers. ({countDpto1})
                 </button>
                 <button
-                  onClick={() => setStatusFilter('pendiente_sena')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${
-                    statusFilter === 'pendiente_sena'
-                      ? 'bg-amber-500 text-white'
-                      : 'bg-amber-50 text-amber-800 hover:bg-amber-100'
+                  type="button"
+                  onClick={() => setDepartmentFilter('dpto2')}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                    departmentFilter === 'dpto2'
+                      ? 'bg-[#4D7080] text-white'
+                      : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100 border border-emerald-200/70'
                   }`}
                 >
-                  Pendientes ({pendingList.length})
+                  DPTO 2 · Máx. 4 pers. ({countDpto2})
                 </button>
-                <button
-                  onClick={() => setStatusFilter('cancelada')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${
-                    statusFilter === 'cancelada'
-                      ? 'bg-red-600 text-white'
-                      : 'bg-red-50 text-red-800 hover:bg-red-100'
-                  }`}
-                >
-                  Canceladas ({cancelledList.length})
-                </button>
-              </div>
-
-              <div className="relative w-full sm:w-72">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-                <input
-                  type="text"
-                  placeholder="Buscar por código, huésped, teléfono..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#4D7080]"
-                />
               </div>
             </div>
 
@@ -1805,6 +1921,17 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
                         <span className="font-mono font-black text-sm bg-[#4D7080] text-white px-2.5 py-1 rounded-lg">
                           {res.code}
                         </span>
+                        {res.department && (
+                          <span
+                            className={`text-[11px] font-extrabold px-2.5 py-1 rounded-lg border ${
+                              res.department === 'dpto2'
+                                ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                : 'bg-sky-50 text-sky-800 border-sky-200'
+                            }`}
+                          >
+                            {res.department === 'dpto2' ? 'DPTO 2' : 'DPTO 1'}
+                          </span>
+                        )}
                         <div>
                           <h4 className="text-base font-bold text-slate-900">{res.guestName}</h4>
                           <span className="text-xs text-slate-500">
@@ -1850,10 +1977,22 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
                         </span>
                       </div>
                       <div>
-                        <span className="text-slate-400 block text-[10px]">Estadía & Personas</span>
+                        <span className="text-slate-400 block text-[10px]">Departamento & Huéspedes</span>
                         <span className="font-bold text-slate-800">
                           {res.nights} noches · {res.guestsCount} pers.
                         </span>
+                        {res.departmentLabel && (
+                          <span className="block text-[11px] font-semibold text-[#4D7080] mt-0.5">
+                            {res.departmentLabel}
+                          </span>
+                        )}
+                        {res.adultsCount !== undefined && (
+                          <span className="block text-[10px] text-slate-500 mt-0.5">
+                            {res.adultsCount} May.
+                            {res.minorsCount ? ` · ${res.minorsCount} Men. (3-17)` : ''}
+                            {res.infantsCount ? ` · ${res.infantsCount} Niñ. (0-2)` : ''}
+                          </span>
+                        )}
                       </div>
                       <div>
                         <span className="text-slate-400 block text-[10px]">Total / Seña (50%)</span>
@@ -2073,48 +2212,148 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
                   />
                 </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
                     Tipo de Departamento
                   </label>
-                  <select
-                    value={newDepartment}
-                    onChange={(e) => {
-                      const nextDept = e.target.value as DepartmentId;
-                      setNewDepartment(nextDept);
-                      if (nextDept === 'dpto1' && newGuestsCount > 3) {
-                        setNewGuestsCount(3);
-                      }
-                    }}
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl"
-                  >
-                    {DEPARTMENTS.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.label}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {DEPARTMENTS.map((d) => {
+                      const isSelected = newDepartment === d.id;
+                      return (
+                        <button
+                          key={d.id}
+                          type="button"
+                          onClick={() => handleManualDepartmentChange(d.id)}
+                          className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center justify-between ${
+                            isSelected
+                              ? 'bg-[#4D7080] text-white border-[#4D7080] shadow-xs'
+                              : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                          }`}
+                        >
+                          <div>
+                            <span className="block text-xs font-extrabold">{d.name}</span>
+                            <span className={`block text-[11px] ${isSelected ? 'text-emerald-200' : 'text-slate-500'}`}>
+                              {d.maxGuests} personas máximo
+                            </span>
+                          </div>
+                          <span
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                              isSelected ? 'bg-white/20 text-white' : 'bg-white text-slate-600 border border-slate-200'
+                            }`}
+                          >
+                            Máx. {d.maxGuests}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Cantidad de Huéspedes
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center justify-between">
+                    <span>Huéspedes ({newGuestsCount} / {newCurrentDepartment.maxGuests} máx. en {newCurrentDepartment.name})</span>
+                    <span className="text-[11px] text-[#4D7080] font-semibold">
+                      Tarifa: {formatCurrency(getPricePerNightForGuests(settings, newGuestsCount))}/noche
+                    </span>
                   </label>
-                  <select
-                    value={newGuestsCount}
-                    onChange={(e) => setNewGuestsCount(Number(e.target.value))}
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl"
-                  >
-                    <option value={1}>1 persona</option>
-                    <option value={2}>2 personas</option>
-                    <option value={3}>3 personas</option>
-                    {newDepartment === 'dpto2' && (
-                      <option value={4}>4 personas (máx. Dpto 2)</option>
-                    )}
-                  </select>
+
+                  <div className="bg-slate-50 rounded-2xl border border-slate-200 divide-y divide-slate-200/70 px-4">
+                    {/* MAYORES */}
+                    <div className="py-2.5 flex items-center justify-between gap-3">
+                      <div>
+                        <span className="block text-xs font-extrabold text-slate-800">MAYORES</span>
+                        <span className="block text-[11px] text-slate-500">18 años o más</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleUpdateManualGuests({ adults: newAdultsCount - 1 })}
+                          disabled={newAdultsCount <= 1}
+                          className="w-7 h-7 rounded-lg bg-white border border-slate-300 flex items-center justify-center text-slate-700 hover:bg-slate-100 disabled:opacity-35 cursor-pointer"
+                          aria-label="Disminuir mayores"
+                        >
+                          <Minus className="w-3.5 h-3.5" />
+                        </button>
+                        <span className="w-6 text-center text-xs font-black text-slate-900">
+                          {newAdultsCount}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleUpdateManualGuests({ adults: newAdultsCount + 1 })}
+                          disabled={newGuestsCount >= newCurrentDepartment.maxGuests}
+                          className="w-7 h-7 rounded-lg border border-[#4D7080] bg-[#4D7080]/10 flex items-center justify-center text-[#375663] hover:bg-[#4D7080] hover:text-white disabled:opacity-35 cursor-pointer"
+                          aria-label="Aumentar mayores"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* MENORES 3 A 17 AÑOS */}
+                    <div className="py-2.5 flex items-center justify-between gap-3">
+                      <div>
+                        <span className="block text-xs font-extrabold text-slate-800">MENORES 3 A 17 AÑOS</span>
+                        <span className="block text-[11px] text-slate-500">De 3 a 17 años</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleUpdateManualGuests({ minors: newMinorsCount - 1 })}
+                          disabled={newMinorsCount <= 0}
+                          className="w-7 h-7 rounded-lg bg-white border border-slate-300 flex items-center justify-center text-slate-700 hover:bg-slate-100 disabled:opacity-35 cursor-pointer"
+                          aria-label="Disminuir menores 3 a 17"
+                        >
+                          <Minus className="w-3.5 h-3.5" />
+                        </button>
+                        <span className="w-6 text-center text-xs font-black text-slate-900">
+                          {newMinorsCount}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleUpdateManualGuests({ minors: newMinorsCount + 1 })}
+                          disabled={newGuestsCount >= newCurrentDepartment.maxGuests}
+                          className="w-7 h-7 rounded-lg border border-[#4D7080] bg-[#4D7080]/10 flex items-center justify-center text-[#375663] hover:bg-[#4D7080] hover:text-white disabled:opacity-35 cursor-pointer"
+                          aria-label="Aumentar menores 3 a 17"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* NIÑOS 0 A 2 AÑOS */}
+                    <div className="py-2.5 flex items-center justify-between gap-3">
+                      <div>
+                        <span className="block text-xs font-extrabold text-slate-800">NIÑOS 0 A 2 AÑOS</span>
+                        <span className="block text-[11px] text-slate-500">Bebés hasta 2 años</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleUpdateManualGuests({ infants: newInfantsCount - 1 })}
+                          disabled={newInfantsCount <= 0}
+                          className="w-7 h-7 rounded-lg bg-white border border-slate-300 flex items-center justify-center text-slate-700 hover:bg-slate-100 disabled:opacity-35 cursor-pointer"
+                          aria-label="Disminuir niños 0 a 2"
+                        >
+                          <Minus className="w-3.5 h-3.5" />
+                        </button>
+                        <span className="w-6 text-center text-xs font-black text-slate-900">
+                          {newInfantsCount}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleUpdateManualGuests({ infants: newInfantsCount + 1 })}
+                          disabled={newGuestsCount >= newCurrentDepartment.maxGuests}
+                          className="w-7 h-7 rounded-lg border border-[#4D7080] bg-[#4D7080]/10 flex items-center justify-center text-[#375663] hover:bg-[#4D7080] hover:text-white disabled:opacity-35 cursor-pointer"
+                          aria-label="Aumentar niños 0 a 2"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
                 </div>
 
-                <div>
+                <div className="sm:col-span-2">
                   <label className="block text-xs font-bold text-slate-700 mb-1">
                     Estado Inicial
                   </label>
@@ -3780,6 +4019,26 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
                           />
                         </div>
                       </div>
+
+                      <div className="pt-3 mt-2 border-t border-slate-200/80 space-y-2">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">
+                          Distribución por Unidad (2 Departamentos)
+                        </span>
+                        <div className="grid grid-cols-3 gap-2 text-center text-xs">
+                          <div className="bg-white p-2 rounded-xl border border-sky-200">
+                            <span className="block text-[10px] font-bold text-sky-700">DPTO 1 (Máx. 3)</span>
+                            <span className="font-black text-slate-900 text-sm">{countDpto1}</span>
+                          </div>
+                          <div className="bg-white p-2 rounded-xl border border-emerald-200">
+                            <span className="block text-[10px] font-bold text-emerald-700">DPTO 2 (Máx. 4)</span>
+                            <span className="font-black text-slate-900 text-sm">{countDpto2}</span>
+                          </div>
+                          <div className="bg-white p-2 rounded-xl border border-slate-200">
+                            <span className="block text-[10px] font-bold text-slate-500">Históricas</span>
+                            <span className="font-black text-slate-700 text-sm">{countDptoLegacy}</span>
+                          </div>
+                        </div>
+                      </div>
                     </div>
                   </div>
 
@@ -4370,7 +4629,7 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
                 <div className="p-2.5 rounded-xl bg-white border border-slate-200 shadow-2xs">
                   <span className="font-black text-amber-800 block">2. Saldos a Cobrar (50%):</span>
                   <span className="text-slate-700">
-                    <strong>{formatCurrency(totalBalancesPending)}</strong> a percibir cuando el huésped hace su ingreso (check-in) al departamento.
+                    <strong>{formatCurrency(totalBalancesPending)}</strong> a percibir cuando el huésped hace su ingreso (check-in) al departamento asignado.
                   </span>
                 </div>
               </div>
@@ -4393,10 +4652,19 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
                         <span className="font-mono font-bold bg-[#4D7080] text-white px-2 py-0.5 rounded text-[10px]">
                           {res.code}
                         </span>
+                        {res.department && (
+                          <span className="text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 px-1.5 py-0.5 rounded">
+                            {res.department === 'dpto2' ? 'DPTO 2' : 'DPTO 1'}
+                          </span>
+                        )}
                         <strong className="text-slate-900">{res.guestName}</strong>
                       </div>
                       <span className="text-[11px] text-slate-500 block mt-0.5">
-                        {res.checkIn} al {res.checkOut} ({res.nights} noches · {res.guestsCount} pers.)
+                        {res.checkIn} al {res.checkOut} ({res.nights} noches · {res.guestsCount} pers.
+                        {res.adultsCount !== undefined
+                          ? `: ${res.adultsCount} May.${res.minorsCount ? `, ${res.minorsCount} Men.` : ''}${res.infantsCount ? `, ${res.infantsCount} Niñ.` : ''}`
+                          : ''}
+                        )
                       </span>
                     </div>
 
@@ -4508,17 +4776,22 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
                 cancelledList.map((res) => (
                   <div key={res.id} className="p-3 rounded-xl bg-red-50/40 border border-red-200/80 text-xs flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-mono font-bold bg-red-600 text-white px-2 py-0.5 rounded text-[10px]">
                           {res.code}
                         </span>
+                        {res.department && (
+                          <span className="text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200 px-1.5 py-0.5 rounded">
+                            {res.department === 'dpto2' ? 'DPTO 2' : 'DPTO 1'}
+                          </span>
+                        )}
                         <strong className="text-slate-900">{res.guestName}</strong>
                         <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
                           ✓ Fechas libres en la web
                         </span>
                       </div>
                       <span className="text-[11px] text-slate-500 block mt-0.5">
-                        {res.checkIn} al {res.checkOut} ({res.nights} noches liberadas)
+                        {res.checkIn} al {res.checkOut} ({res.nights} noches liberadas · {res.guestsCount} pers.)
                       </span>
                     </div>
 
