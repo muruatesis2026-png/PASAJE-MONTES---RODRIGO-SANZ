@@ -41,8 +41,12 @@ Te escribimos para confirmarte con mucha alegría que hemos recibido la seña de
 RESUMEN DE TU RESERVA CONFIRMADA:
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 • Código de Reserva: ${res.code}
-• Huésped Principal: ${res.guestName}
-• Cantidad de Personas: ${res.guestsCount} ${res.guestsCount === 1 ? 'persona' : 'personas'}
+${res.departmentLabel ? `• Unidad Seleccionada: ${res.departmentLabel}\n` : ''}• Huésped Principal: ${res.guestName}
+• Cantidad de Personas: ${res.guestsCount} ${res.guestsCount === 1 ? 'persona' : 'personas'}${
+    res.adultsCount !== undefined
+      ? ` (${res.adultsCount} Mayores${res.minorsCount ? `, ${res.minorsCount} Menores 3-17` : ''}${res.infantsCount ? `, ${res.infantsCount} Niños 0-2` : ''})`
+      : ''
+  }
 • Fecha de Ingreso (Check-in): ${formattedCheckIn} (Horario: ${LODGING_INFO.checkInWindow})
 • Fecha de Salida (Check-out): ${formattedCheckOut} (Hasta las ${LODGING_INFO.checkOutTime})
 • Total de Noches: ${res.nights} ${res.nights === 1 ? 'noche' : 'noches'}
@@ -56,7 +60,7 @@ INFORMACIÓN ÚTIL PARA TU LLEGADA:
 📍 Dirección: ${LODGING_INFO.fullAddress}
 🚗 Cochera: Cubierta y privada dentro del predio, con portón corredizo.
 📶 Wi-Fi de alta velocidad: Fibra óptica y Smart TV listos para vos.
-🛏️ Equipamiento: Sommier Queen + individual, ropa de cama, toallas, vajilla completa, pava eléctrica, microondas, calefacción a gas natural y aire acondicionado split frío/calor.
+🏡 Equipamiento: Ropa de cama, toallas, vajilla completa, pava eléctrica, microondas, calefacción a gas natural y aire acondicionado split frío/calor.
 
 El día de tu llegada, o si tenés alguna duda previa con el viaje o el horario estimado, podés comunicarte directamente con Rodrigo al WhatsApp: ${LODGING_INFO.phoneDisplay}.
 

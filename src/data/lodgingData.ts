@@ -1,11 +1,26 @@
-import { Amenity, BankDetails, GalleryPhoto, Reservation } from '../types';
+import { Amenity, BankDetails, DepartmentOption, GalleryPhoto, Reservation } from '../types';
+
+export const DEPARTMENTS: DepartmentOption[] = [
+  {
+    id: 'dpto1',
+    name: 'DPTO 1',
+    maxGuests: 3,
+    label: 'DPTO 1: 3 personas máximo',
+  },
+  {
+    id: 'dpto2',
+    name: 'DPTO 2',
+    maxGuests: 4,
+    label: 'DPTO 2: 4 personas máximo',
+  },
+];
 
 export const LODGING_INFO = {
   name: 'Pasaje Montes',
   fullName: 'Pasaje Montes - Alojamiento',
   tagline: 'Un descanso camino al lago',
   subtagline: 'Tu lugar para desconectar',
-  propertyType: 'Departamento de residencia temporaria',
+  propertyType: 'Departamentos de residencia temporaria',
   city: 'Cruz del Eje',
   province: 'Córdoba',
   country: 'Argentina',
@@ -18,7 +33,7 @@ export const LODGING_INFO = {
   baseNightPrice: 45000, // ARS per night (default reference)
   currency: 'ARS',
   currencySymbol: '$',
-  maxGuests: 3,
+  maxGuests: 4,
   minStayNights: 1,
   discountThresholdNights: 3,
   discountPercentage: 12, // Bonificación en estadías de 3 o más noches
@@ -140,20 +155,6 @@ export const AMENITIES: Amenity[] = [
 
   // Habitaciones & Espacios
   {
-    id: 'sommier_queen',
-    name: 'Sommier matrimonial Queen',
-    description: 'Colchón sommier Queen de alta densidad para un descanso óptimo.',
-    category: 'habitaciones',
-    icon: 'Bed',
-  },
-  {
-    id: 'sommier_individual',
-    name: 'Sommier individual de 1 plaza',
-    description: 'Cama adicional individual para un 2do o 3er huésped.',
-    category: 'habitaciones',
-    icon: 'BedSingle',
-  },
-  {
     id: 'dos_ambientes',
     name: '2 ambientes amplios',
     description: 'Distribución funcional que separa zona de descanso de cocina y living.',
@@ -203,11 +204,11 @@ export const GALLERY_PHOTOS: GalleryPhoto[] = [
   },
   {
     id: 'dormitorio-principal',
-    title: 'Sommier Matrimonial Queen + Individual',
-    description: 'Dormitorio amplio y acogedor con sommier Queen y cama adicional de 1 plaza para hasta 3 personas.',
+    title: 'Dormitorio Amplio y Acogedor',
+    description: 'Dormitorio amplio y confortable, equipado con blanquería completa (2 departamentos disponibles para hasta 4 personas).',
     category: 'dormitorio',
     imageUrl: '/photos/bedroom_clean.jpg',
-    badge: 'Máx. 3 Personas',
+    badge: 'Hasta 4 Personas',
   },
   {
     id: 'living-comedor',

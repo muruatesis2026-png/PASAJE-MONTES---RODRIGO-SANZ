@@ -44,8 +44,8 @@ export const GUEST_GUIDE_DATA = {
     },
     {
       label: 'Capacidad Máxima',
-      value: 'Hasta 3 personas',
-      note: 'Por normas de seguros y convivencia, respetar este límite estricto',
+      value: 'Hasta 4 personas',
+      note: 'Al contar con 2 departamentos: Dpto 1 (máx. 3 pers.) y Dpto 2 (máx. 4 pers.). Respetar el límite de cada unidad',
     },
   ],
   rules: [

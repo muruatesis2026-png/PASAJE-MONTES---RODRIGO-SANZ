@@ -171,6 +171,18 @@ export const MyReservationsModal: React.FC<MyReservationsModalProps> = ({
                     <span className="font-bold text-slate-800">
                       {res.nights} noches · {res.guestsCount} pers.
                     </span>
+                    {res.departmentLabel && (
+                      <span className="block text-[11px] font-semibold text-[#4D7080] mt-0.5">
+                        {res.departmentLabel}
+                      </span>
+                    )}
+                    {res.adultsCount !== undefined && (
+                      <span className="block text-[10px] text-slate-500 mt-0.5">
+                        {res.adultsCount} May.
+                        {res.minorsCount ? ` · ${res.minorsCount} Men. (3-17)` : ''}
+                        {res.infantsCount ? ` · ${res.infantsCount} Niñ. (0-2)` : ''}
+                      </span>
+                    )}
                   </div>
                   <div>
                     <span className="text-slate-400 block">Total Estadía</span>

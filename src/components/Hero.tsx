@@ -1,8 +1,8 @@
-import React from 'react';
-import { LODGING_INFO } from '../data/lodgingData';
+import React, { useState, useRef, useEffect } from 'react';
+import { DEPARTMENTS } from '../data/lodgingData';
+import { DepartmentId } from '../types';
 import { checkRangeAvailability } from '../utils/dateUtils';
 import {
-  Calendar,
   Users,
   Car,
   Wifi,
@@ -13,6 +13,10 @@ import {
   ArrowRight,
   Flame,
   Ban,
+  Building2,
+  ChevronDown,
+  Minus,
+  Plus,
 } from 'lucide-react';
 
 interface HeroProps {
@@ -20,8 +24,12 @@ interface HeroProps {
   setCheckInDate: (date: string) => void;
   checkOutDate: string;
   setCheckOutDate: (date: string) => void;
-  guestsCount: number;
-  setGuestsCount: (count: number) => void;
+  selectedDepartment: DepartmentId;
+  onDepartmentChange: (dept: DepartmentId) => void;
+  adultsCount: number;
+  minorsCount: number;
+  infantsCount: number;
+  onUpdateGuests: (next: { adults?: number; minors?: number; infants?: number }) => void;
   onSearchClick: () => void;
   onOpenBrochure: () => void;
   unavailableDates?: Set<string>;
@@ -32,25 +40,52 @@ export const Hero: React.FC<HeroProps> = ({
   setCheckInDate,
   checkOutDate,
   setCheckOutDate,
-  guestsCount,
-  setGuestsCount,
+  selectedDepartment,
+  onDepartmentChange,
+  adultsCount,
+  minorsCount,
+  infantsCount,
+  onUpdateGuests,
   onSearchClick,
-  onOpenBrochure,
   unavailableDates = new Set(),
 }) => {
+  const [isGuestsMenuOpen, setIsGuestsMenuOpen] = useState(false);
+  const guestsMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (guestsMenuRef.current && !guestsMenuRef.current.contains(e.target as Node)) {
+        setIsGuestsMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const currentDepartment = DEPARTMENTS.find((d) => d.id === selectedDepartment) || DEPARTMENTS[0];
+  const totalGuests = adultsCount + minorsCount + infantsCount;
+  const maxGuests = currentDepartment.maxGuests;
+
   const hasRangeSelected = Boolean(checkInDate && checkOutDate);
   const rangeCheck = checkRangeAvailability(checkInDate, checkOutDate, unavailableDates);
   const isConflict = hasRangeSelected && !rangeCheck.available;
 
+  const formatGuestsSummary = () => {
+    const parts: string[] = [`${adultsCount} ${adultsCount === 1 ? 'Mayor' : 'Mayores'}`];
+    if (minorsCount > 0) parts.push(`${minorsCount} Men.`);
+    if (infantsCount > 0) parts.push(`${infantsCount} Niñ.`);
+    return `${totalGuests} ${totalGuests === 1 ? 'pers.' : 'pers.'} (${parts.join(', ')})`;
+  };
+
   return (
-    <div className="relative overflow-hidden bg-gradient-to-b from-[#375663] via-[#4D7080] to-[#FBF8F3] pt-6 pb-20">
+    <div className="relative bg-gradient-to-b from-[#375663] via-[#4D7080] to-[#FBF8F3] pt-6 pb-20">
       {/* Background Decorative Patterns */}
-      <div className="absolute inset-0 opacity-10 pointer-events-none">
+      <div className="absolute inset-0 opacity-10 pointer-events-none overflow-hidden">
         <div className="absolute -top-24 -right-24 w-96 h-96 rounded-full bg-white blur-3xl"></div>
         <div className="absolute top-1/2 -left-24 w-80 h-80 rounded-full bg-emerald-300 blur-3xl"></div>
       </div>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-20">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
           {/* Left Column: Headings & Value Proposition */}
           <div className="lg:col-span-7 text-white space-y-6 pt-2 lg:pt-8">
@@ -76,7 +111,7 @@ export const Hero: React.FC<HeroProps> = ({
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 pt-2 text-xs font-medium text-slate-100">
               <div className="flex items-center gap-2 bg-white/10 backdrop-blur-sm px-3 py-2 rounded-lg border border-white/10">
                 <Users className="w-4 h-4 text-emerald-300 shrink-0" />
-                <span>Hasta 3 personas</span>
+                <span>Hasta 4 personas</span>
               </div>
               <div className="flex items-center gap-2 bg-white/10 backdrop-blur-sm px-3 py-2 rounded-lg border border-white/10">
                 <Car className="w-4 h-4 text-emerald-300 shrink-0" />
@@ -117,7 +152,7 @@ export const Hero: React.FC<HeroProps> = ({
                 <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-transparent to-black/20"></div>
 
                 <div className="absolute top-3 left-3 bg-[#375663]/90 text-white text-xs font-semibold px-3 py-1.5 rounded-full backdrop-blur-md shadow-md border border-white/20">
-                  Departamento de residencia temporaria
+                  2 Departamentos de residencia temporaria
                 </div>
 
                 <div className="absolute bottom-3 left-3 right-3 text-white">
@@ -125,7 +160,7 @@ export const Hero: React.FC<HeroProps> = ({
                     <CheckCircle2 className="w-4 h-4" /> Totalmente Equipado & Confort Asegurado
                   </p>
                   <p className="text-xs text-slate-200 mt-0.5">
-                    Sommier matrimonial Queen + individual de 1 plaza · Cochera cubierta privada
+                    2 departamentos confortables · Cochera cubierta privada
                   </p>
                 </div>
               </div>
@@ -135,7 +170,7 @@ export const Hero: React.FC<HeroProps> = ({
                 <div className="relative rounded-lg overflow-hidden h-20 shadow-sm border border-slate-200">
                   <img
                     src="/photos/bedroom_clean.jpg"
-                    alt="Sommier Queen"
+                    alt="Dormitorio equipado"
                     className="w-full h-full object-cover hover:scale-110 transition-transform duration-300"
                   />
                   <span className="absolute bottom-1 left-1 bg-black/60 text-[9px] text-white px-1.5 py-0.5 rounded">
@@ -168,72 +203,233 @@ export const Hero: React.FC<HeroProps> = ({
         </div>
 
         {/* Interactive Quick Search Floating Box */}
-        <div className="mt-10 bg-white rounded-2xl shadow-xl border border-slate-200/80 p-4 sm:p-6 backdrop-blur-md">
-          <div className="flex flex-col md:flex-row items-center justify-between gap-4">
-            <div className="w-full md:w-auto">
-              <span className="text-xs font-bold uppercase tracking-wider text-[#4D7080] block mb-1">
+        <div className="mt-10 bg-white rounded-2xl shadow-xl border border-slate-200/80 p-4 sm:p-6 backdrop-blur-md relative z-30">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+            <div>
+              <span className="text-xs font-bold uppercase tracking-wider text-[#4D7080] block mb-0.5">
                 Cotizador Rápido en Línea
               </span>
               <h2 className="text-lg font-bold text-slate-800">
-                Seleccioná tus fechas de estadía
+                Seleccioná fechas, departamento y huéspedes
               </h2>
             </div>
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#375663] bg-[#4D7080]/10 px-3 py-1 rounded-full self-start sm:self-auto">
+              <Building2 className="w-3.5 h-3.5 text-[#4D7080]" />
+              <span>2 departamentos disponibles (hasta 4 personas)</span>
+            </span>
+          </div>
 
-            <div className="w-full md:flex-1 grid grid-cols-1 sm:grid-cols-3 gap-3">
-              {/* Check-In */}
+          <div className="flex flex-col xl:flex-row xl:items-end gap-3">
+            <div className="w-full xl:flex-1 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              {/* Ingreso */}
               <div>
                 <label className="block text-xs font-medium text-slate-500 mb-1">
                   Ingreso (Check-in 14:00hs)
                 </label>
-                <div className="relative">
-                  <input
-                    type="date"
-                    value={checkInDate}
-                    onChange={(e) => setCheckInDate(e.target.value)}
-                    min={new Date().toISOString().split('T')[0]}
-                    className="w-full px-3 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#4D7080] focus:border-transparent text-slate-800 font-medium"
-                  />
-                </div>
+                <input
+                  type="date"
+                  value={checkInDate}
+                  onChange={(e) => setCheckInDate(e.target.value)}
+                  min={new Date().toISOString().split('T')[0]}
+                  className="w-full px-3 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#4D7080] focus:border-transparent text-slate-800 font-medium"
+                />
               </div>
 
-              {/* Check-Out */}
+              {/* Salida */}
               <div>
                 <label className="block text-xs font-medium text-slate-500 mb-1">
                   Salida (Check-out 10:00hs)
                 </label>
-                <div className="relative">
-                  <input
-                    type="date"
-                    value={checkOutDate}
-                    onChange={(e) => setCheckOutDate(e.target.value)}
-                    min={checkInDate || new Date().toISOString().split('T')[0]}
-                    className="w-full px-3 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#4D7080] focus:border-transparent text-slate-800 font-medium"
-                  />
-                </div>
+                <input
+                  type="date"
+                  value={checkOutDate}
+                  onChange={(e) => setCheckOutDate(e.target.value)}
+                  min={checkInDate || new Date().toISOString().split('T')[0]}
+                  className="w-full px-3 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#4D7080] focus:border-transparent text-slate-800 font-medium"
+                />
               </div>
 
-              {/* Guests */}
+              {/* Tipo de departamento */}
               <div>
                 <label className="block text-xs font-medium text-slate-500 mb-1">
-                  Huéspedes (Máx. 3 pers.)
+                  Tipo de departamento
                 </label>
                 <select
-                  value={guestsCount}
-                  onChange={(e) => setGuestsCount(Number(e.target.value))}
-                  className="w-full px-3 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#4D7080] focus:border-transparent text-slate-800 font-medium cursor-pointer"
+                  value={selectedDepartment}
+                  onChange={(e) => onDepartmentChange(e.target.value as DepartmentId)}
+                  className="w-full px-3 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#4D7080] focus:border-transparent text-slate-800 font-semibold cursor-pointer"
                 >
-                  <option value={1}>1 persona (Sommier Queen)</option>
-                  <option value={2}>2 personas (Sommier Queen)</option>
-                  <option value={3}>3 personas (Queen + 1 Plaza)</option>
+                  {DEPARTMENTS.map((dept) => (
+                    <option key={dept.id} value={dept.id}>
+                      {dept.label}
+                    </option>
+                  ))}
                 </select>
+              </div>
+
+              {/* Huéspedes (Popover con contadores + / -) */}
+              <div className="relative" ref={guestsMenuRef}>
+                <label className="block text-xs font-medium text-slate-500 mb-1">
+                  Huéspedes (Máx. {maxGuests} pers.)
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setIsGuestsMenuOpen((prev) => !prev)}
+                  className={`w-full px-3 py-2.5 text-sm bg-slate-50 border rounded-xl text-left font-medium flex items-center justify-between gap-2 transition-all cursor-pointer ${
+                    isGuestsMenuOpen
+                      ? 'border-[#4D7080] ring-2 ring-[#4D7080] bg-white'
+                      : 'border-slate-200 hover:border-slate-300'
+                  }`}
+                >
+                  <span className="flex items-center gap-2 text-slate-800 truncate">
+                    <Users className="w-4 h-4 text-[#4D7080] shrink-0" />
+                    <span className="truncate font-semibold">{formatGuestsSummary()}</span>
+                  </span>
+                  <ChevronDown
+                    className={`w-4 h-4 text-slate-500 shrink-0 transition-transform ${
+                      isGuestsMenuOpen ? 'rotate-180 text-[#4D7080]' : ''
+                    }`}
+                  />
+                </button>
+
+                {isGuestsMenuOpen && (
+                  <div className="absolute left-0 right-0 sm:right-auto sm:w-80 top-full mt-2 bg-white rounded-2xl shadow-2xl border border-slate-200 p-4 z-50 space-y-3">
+                    <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                      <span className="text-xs font-extrabold uppercase tracking-wider text-[#4D7080]">
+                        Cantidad de Huéspedes
+                      </span>
+                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
+                        {totalGuests} / {maxGuests} máx.
+                      </span>
+                    </div>
+
+                    {/* MAYORES */}
+                    <div className="flex items-center justify-between gap-3 py-1">
+                      <div>
+                        <span className="block text-xs font-extrabold text-slate-800">
+                          MAYORES
+                        </span>
+                        <span className="block text-[11px] text-slate-500">
+                          18 años o más
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => onUpdateGuests({ adults: adultsCount - 1 })}
+                          disabled={adultsCount <= 1}
+                          className="w-8 h-8 rounded-lg border border-slate-300 flex items-center justify-center text-slate-700 hover:bg-slate-100 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                          aria-label="Disminuir mayores"
+                        >
+                          <Minus className="w-3.5 h-3.5" />
+                        </button>
+                        <span className="w-6 text-center text-sm font-black text-slate-900">
+                          {adultsCount}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => onUpdateGuests({ adults: adultsCount + 1 })}
+                          disabled={totalGuests >= maxGuests}
+                          className="w-8 h-8 rounded-lg border border-[#4D7080] bg-[#4D7080]/10 flex items-center justify-center text-[#375663] hover:bg-[#4D7080] hover:text-white disabled:opacity-35 disabled:border-slate-200 disabled:bg-slate-50 disabled:text-slate-400 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                          aria-label="Aumentar mayores"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* MENORES 3 A 17 AÑOS */}
+                    <div className="flex items-center justify-between gap-3 py-1 border-t border-slate-100 pt-2.5">
+                      <div>
+                        <span className="block text-xs font-extrabold text-slate-800">
+                          MENORES 3 A 17 AÑOS
+                        </span>
+                        <span className="block text-[11px] text-slate-500">
+                          De 3 a 17 años
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => onUpdateGuests({ minors: minorsCount - 1 })}
+                          disabled={minorsCount <= 0}
+                          className="w-8 h-8 rounded-lg border border-slate-300 flex items-center justify-center text-slate-700 hover:bg-slate-100 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                          aria-label="Disminuir menores de 3 a 17 años"
+                        >
+                          <Minus className="w-3.5 h-3.5" />
+                        </button>
+                        <span className="w-6 text-center text-sm font-black text-slate-900">
+                          {minorsCount}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => onUpdateGuests({ minors: minorsCount + 1 })}
+                          disabled={totalGuests >= maxGuests}
+                          className="w-8 h-8 rounded-lg border border-[#4D7080] bg-[#4D7080]/10 flex items-center justify-center text-[#375663] hover:bg-[#4D7080] hover:text-white disabled:opacity-35 disabled:border-slate-200 disabled:bg-slate-50 disabled:text-slate-400 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                          aria-label="Aumentar menores de 3 a 17 años"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* NIÑOS 0 A 2 AÑOS */}
+                    <div className="flex items-center justify-between gap-3 py-1 border-t border-slate-100 pt-2.5">
+                      <div>
+                        <span className="block text-xs font-extrabold text-slate-800">
+                          NIÑOS 0 A 2 AÑOS
+                        </span>
+                        <span className="block text-[11px] text-slate-500">
+                          Bebés hasta 2 años
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => onUpdateGuests({ infants: infantsCount - 1 })}
+                          disabled={infantsCount <= 0}
+                          className="w-8 h-8 rounded-lg border border-slate-300 flex items-center justify-center text-slate-700 hover:bg-slate-100 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                          aria-label="Disminuir niños de 0 a 2 años"
+                        >
+                          <Minus className="w-3.5 h-3.5" />
+                        </button>
+                        <span className="w-6 text-center text-sm font-black text-slate-900">
+                          {infantsCount}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => onUpdateGuests({ infants: infantsCount + 1 })}
+                          disabled={totalGuests >= maxGuests}
+                          className="w-8 h-8 rounded-lg border border-[#4D7080] bg-[#4D7080]/10 flex items-center justify-center text-[#375663] hover:bg-[#4D7080] hover:text-white disabled:opacity-35 disabled:border-slate-200 disabled:bg-slate-50 disabled:text-slate-400 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                          aria-label="Aumentar niños de 0 a 2 años"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+                      <span className="text-[11px] text-slate-500 font-medium">
+                        Límite {currentDepartment.name}: máx. {maxGuests} personas
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setIsGuestsMenuOpen(false)}
+                        className="px-3 py-1.5 bg-[#4D7080] hover:bg-[#375663] text-white text-xs font-bold rounded-lg transition-colors cursor-pointer"
+                      >
+                        Listo
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
 
             {/* Action CTA */}
-            <div className="w-full md:w-auto shrink-0 flex flex-col items-center">
+            <div className="w-full xl:w-auto shrink-0 flex flex-col items-center">
               <button
                 onClick={onSearchClick}
-                className={`w-full md:w-auto px-6 py-3 font-bold rounded-xl shadow-md transition-colors flex items-center justify-center gap-2 text-sm cursor-pointer ${
+                className={`w-full xl:w-auto px-6 py-2.5 h-[42px] font-bold rounded-xl shadow-md transition-colors flex items-center justify-center gap-2 text-sm cursor-pointer ${
                   isConflict
                     ? 'bg-amber-600 hover:bg-amber-700 text-white'
                     : 'bg-[#4D7080] hover:bg-[#375663] text-white'
@@ -244,7 +440,7 @@ export const Hero: React.FC<HeroProps> = ({
                     ? 'Ver Calendario Libre'
                     : hasRangeSelected
                     ? 'Cotizar y Reservar'
-                    : 'Elegir Fechas en el Calendario'}
+                    : 'Elegir Fechas'}
                 </span>
                 <ArrowRight className="w-4 h-4" />
               </button>

@@ -13,8 +13,6 @@ import {
   Wifi,
   Tv,
   Laptop,
-  Bed,
-  BedSingle,
   Home,
   Trees,
   Sparkles,
@@ -59,10 +57,8 @@ export const AmenitiesSection: React.FC = () => {
     },
     {
       category: 'Espacios & Cochera Privada',
-      description: 'Distribución funcional para 1, 2 o hasta 3 personas con estacionamiento techado.',
+      description: '2 departamentos con distribución funcional para 1, 2, 3 o hasta 4 personas y estacionamiento techado.',
       items: [
-        { name: 'Sommier matrimonial Queen', desc: 'Colchón de alta densidad para gran descanso', icon: Bed },
-        { name: 'Sommier individual de 1 plaza', desc: 'Cama adicional para 2do o 3er huésped', icon: BedSingle },
         { name: '2 ambientes amplios', desc: 'Independencia entre dormitorio y living', icon: Home },
         { name: 'Baño completo con amenities', desc: 'Incluye jabón de cuerpo y shampoo', icon: Sparkles },
         { name: 'Patio interno privado', desc: 'Ventilación e iluminación al aire libre', icon: Trees },

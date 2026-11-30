@@ -89,6 +89,7 @@ export interface HostSettings {
   price1Guest?: number; // Tarifa por noche para 1 persona
   price2Guests?: number; // Tarifa por noche para 2 personas
   price3Guests?: number; // Tarifa por noche para 3 personas
+  price4Guests?: number; // Tarifa por noche para 4 personas
   hostPin: string;
   blockedDates: string[]; // YYYY-MM-DD
   discountPercentage: number;
@@ -102,11 +103,14 @@ export function getPricePerNightForGuests(settings?: HostSettings | null, guests
   const count = Number(guestsCount) || 2;
   const fallback = Number(settings.baseNightPrice) || 45000;
 
-  if (count === 1) {
+  if (count <= 1) {
     return Number(settings.price1Guest) || fallback || 40000;
   }
   if (count === 3) {
     return Number(settings.price3Guests) || Math.round(fallback * 1.15) || 52000;
+  }
+  if (count >= 4) {
+    return Number(settings.price4Guests) || Math.round(fallback * 1.3) || 58000;
   }
   return Number(settings.price2Guests) || fallback || 45000;
 }
@@ -421,6 +425,7 @@ export const api = {
           price1Guest: data.price1Guest !== undefined ? Number(data.price1Guest) : (base > 5000 ? base - 5000 : base),
           price2Guests: data.price2Guests !== undefined ? Number(data.price2Guests) : base,
           price3Guests: data.price3Guests !== undefined ? Number(data.price3Guests) : Math.round(base * 1.15),
+          price4Guests: data.price4Guests !== undefined ? Number(data.price4Guests) : Math.round(base * 1.3),
           hostPin: data.hostPin ?? '2026',
           blockedDates: data.blockedDates ?? [],
           discountPercentage: data.discountPercentage ?? 12,
@@ -440,6 +445,7 @@ export const api = {
           price1Guest: 40000,
           price2Guests: 45000,
           price3Guests: 52000,
+          price4Guests: 58000,
           hostPin: '2026',
           blockedDates: [],
           discountPercentage: 12,
@@ -484,6 +490,7 @@ export const api = {
       price1Guest: 40000,
       price2Guests: 45000,
       price3Guests: 52000,
+      price4Guests: 58000,
       hostPin: '2026',
       blockedDates: [],
       discountPercentage: 12,
@@ -513,9 +520,9 @@ export const api = {
       } else if (settings.blockedDates) {
         logTitle = `Modificación de calendario de fechas bloqueadas`;
         logDetails = `Total de fechas bloqueadas: ${settings.blockedDates.length}`;
-      } else if (settings.price1Guest !== undefined || settings.price2Guests !== undefined || settings.price3Guests !== undefined || settings.baseNightPrice !== undefined) {
+      } else if (settings.price1Guest !== undefined || settings.price2Guests !== undefined || settings.price3Guests !== undefined || settings.price4Guests !== undefined || settings.baseNightPrice !== undefined) {
         logTitle = `Tarifas por noche actualizadas`;
-        logDetails = `Precios: 1 pers: $${(updated.price1Guest || updated.baseNightPrice).toLocaleString('es-AR')} | 2 pers: $${(updated.price2Guests || updated.baseNightPrice).toLocaleString('es-AR')} | 3 pers: $${(updated.price3Guests || Math.round(updated.baseNightPrice * 1.15)).toLocaleString('es-AR')} | Bonificación: ${updated.discountPercentage}%`;
+        logDetails = `Precios: 1 pers: $${(updated.price1Guest || updated.baseNightPrice).toLocaleString('es-AR')} | 2 pers: $${(updated.price2Guests || updated.baseNightPrice).toLocaleString('es-AR')} | 3 pers: $${(updated.price3Guests || Math.round(updated.baseNightPrice * 1.15)).toLocaleString('es-AR')} | 4 pers: $${(updated.price4Guests || Math.round(updated.baseNightPrice * 1.3)).toLocaleString('es-AR')} | Bonificación: ${updated.discountPercentage}%`;
       } else if (settings.coupons) {
         logTitle = `Cupones de descuento actualizados`;
         logDetails = `Total cupones activos: ${settings.coupons.filter((c) => c.enabled).length}`;

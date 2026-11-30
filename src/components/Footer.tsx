@@ -31,7 +31,7 @@ export const Footer: React.FC<FooterProps> = ({
               ¿Listo para desconectar en Cruz del Eje?
             </h3>
             <p className="text-xs sm:text-sm text-slate-300 max-w-xl">
-              Departamento de residencia temporaria moderno, confortable y totalmente equipado para hasta 3 personas.
+              Contamos con 2 departamentos de residencia temporaria modernos, confortables y totalmente equipados para hasta 4 personas.
             </p>
           </div>
 

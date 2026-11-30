@@ -87,9 +87,9 @@ export const ApartmentOverview: React.FC<ApartmentOverviewProps> = ({
   const keyFeatures = [
     {
       icon: BedDouble,
-      title: 'Sommier Matrimonial Queen + 1 Plaza',
-      desc: 'Dormitorio amplio con sommier Queen de máxima calidad y sommier auxiliar. Ropa de cama y toallas incluidas.',
-      tag: 'Hasta 3 personas',
+      title: 'Dormitorio Amplio & Ropa Blanca',
+      desc: 'Contamos con 2 departamentos cómodos y luminosos para descansar. Ropa de cama y toallas incluidas.',
+      tag: 'Hasta 4 personas',
     },
     {
       icon: LayoutGrid,
@@ -130,13 +130,13 @@ export const ApartmentOverview: React.FC<ApartmentOverviewProps> = ({
         <div className="text-center max-w-3xl mx-auto space-y-3">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#4D7080]/10 text-[#4D7080] text-xs font-bold uppercase tracking-wider">
             <Sparkles className="w-3.5 h-3.5" />
-            <span>Departamento de Residencia Temporaria</span>
+            <span>2 Departamentos de Residencia Temporaria</span>
           </div>
           <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">
-            El Departamento & Galería de Fotos
+            Los Departamentos & Galería de Fotos
           </h2>
           <p className="text-base sm:text-lg text-[#375663] font-medium">
-            Cómodo, luminoso y funcional para hasta 3 personas en Cruz del Eje.
+            Cómodos, luminosos y funcionales para hasta 4 personas en Cruz del Eje.
           </p>
           <p className="text-sm text-slate-600 leading-relaxed max-w-2xl mx-auto">
             Todos los ambientes en planta baja sin escaleras, con cochera techada privada, climatización continua y la calidez de tu propio hogar para descansar o trabajar.

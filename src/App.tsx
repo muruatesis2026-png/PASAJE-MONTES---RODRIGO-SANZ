@@ -17,8 +17,8 @@ import { BrochureModal } from './components/BrochureModal';
 import { MyReservationsModal } from './components/MyReservationsModal';
 import { GuestGuideModal } from './components/GuestGuideModal';
 import { HostDashboardPage } from './components/HostDashboardPage';
-import { INITIAL_RESERVATIONS, LODGING_INFO } from './data/lodgingData';
-import { Reservation } from './types';
+import { INITIAL_RESERVATIONS, LODGING_INFO, DEPARTMENTS } from './data/lodgingData';
+import { DepartmentId, Reservation } from './types';
 import { api, HostSettings, DEFAULT_PROMO_BANNER, DEFAULT_COUPONS } from './services/api';
 import { getAllUnavailableDates, checkRangeAvailability, formatDate } from './utils/dateUtils';
 
@@ -106,10 +106,65 @@ export default function App() {
     hostSettings.blockedDates
   );
 
-  // Dates and guests state for public booking (empty by default so calendar starts clean without preselection)
+  // Dates, department and guests breakdown state for public booking (empty dates by default)
   const [checkInDate, setCheckInDate] = useState<string>('');
   const [checkOutDate, setCheckOutDate] = useState<string>('');
-  const [guestsCount, setGuestsCount] = useState<number>(2);
+  const [selectedDepartment, setSelectedDepartment] = useState<DepartmentId>('dpto1');
+  const [adultsCount, setAdultsCount] = useState<number>(2);
+  const [minorsCount, setMinorsCount] = useState<number>(0);
+  const [infantsCount, setInfantsCount] = useState<number>(0);
+
+  const currentDepartment = DEPARTMENTS.find((d) => d.id === selectedDepartment) || DEPARTMENTS[0];
+  const guestsCount = Math.max(1, adultsCount + minorsCount + infantsCount);
+
+  const handleDepartmentChange = (deptId: DepartmentId) => {
+    setSelectedDepartment(deptId);
+    const targetDept = DEPARTMENTS.find((d) => d.id === deptId) || DEPARTMENTS[0];
+    const maxAllowed = targetDept.maxGuests;
+
+    let nextAdults = Math.max(1, adultsCount);
+    let nextMinors = Math.max(0, minorsCount);
+    let nextInfants = Math.max(0, infantsCount);
+    let total = nextAdults + nextMinors + nextInfants;
+
+    if (total > maxAllowed) {
+      let excess = total - maxAllowed;
+      const infantDrop = Math.min(nextInfants, excess);
+      nextInfants -= infantDrop;
+      excess -= infantDrop;
+
+      if (excess > 0) {
+        const minorDrop = Math.min(nextMinors, excess);
+        nextMinors -= minorDrop;
+        excess -= minorDrop;
+      }
+
+      if (excess > 0) {
+        nextAdults = Math.max(1, nextAdults - excess);
+      }
+
+      setAdultsCount(nextAdults);
+      setMinorsCount(nextMinors);
+      setInfantsCount(nextInfants);
+    }
+  };
+
+  const handleUpdateGuestsBreakdown = (next: {
+    adults?: number;
+    minors?: number;
+    infants?: number;
+  }) => {
+    const maxAllowed = currentDepartment.maxGuests;
+    const candidateAdults = Math.max(1, next.adults ?? adultsCount);
+    const candidateMinors = Math.max(0, next.minors ?? minorsCount);
+    const candidateInfants = Math.max(0, next.infants ?? infantsCount);
+
+    if (candidateAdults + candidateMinors + candidateInfants <= maxAllowed) {
+      setAdultsCount(candidateAdults);
+      setMinorsCount(candidateMinors);
+      setInfantsCount(candidateInfants);
+    }
+  };
 
   // Gallery photo selection for instant lightbox opening
   const [selectedGalleryPhotoId, setSelectedGalleryPhotoId] = useState<string | null>(null);
@@ -185,8 +240,12 @@ export default function App() {
           setCheckInDate={setCheckInDate}
           checkOutDate={checkOutDate}
           setCheckOutDate={setCheckOutDate}
-          guestsCount={guestsCount}
-          setGuestsCount={setGuestsCount}
+          selectedDepartment={selectedDepartment}
+          onDepartmentChange={handleDepartmentChange}
+          adultsCount={adultsCount}
+          minorsCount={minorsCount}
+          infantsCount={infantsCount}
+          onUpdateGuests={handleUpdateGuestsBreakdown}
           onSearchClick={scrollToBooking}
           onOpenBrochure={() => setIsBrochureOpen(true)}
           unavailableDates={unavailableDates}
@@ -208,8 +267,13 @@ export default function App() {
           setCheckInDate={setCheckInDate}
           checkOutDate={checkOutDate}
           setCheckOutDate={setCheckOutDate}
+          selectedDepartment={selectedDepartment}
+          onDepartmentChange={handleDepartmentChange}
+          adultsCount={adultsCount}
+          minorsCount={minorsCount}
+          infantsCount={infantsCount}
+          onUpdateGuests={handleUpdateGuestsBreakdown}
           guestsCount={guestsCount}
-          setGuestsCount={setGuestsCount}
           onReservationCreated={handleReservationCreated}
           existingReservations={reservations}
           hostSettings={hostSettings}

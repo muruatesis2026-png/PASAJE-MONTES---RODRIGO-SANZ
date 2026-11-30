@@ -236,9 +236,20 @@ Seña: ${formatCurrency(reservation.depositAmount)}`;
                   <span className="text-slate-400">Cantidad de Noches:</span>
                   <span className="font-bold text-slate-900">{reservation.nights} noche{reservation.nights > 1 ? 's' : ''}</span>
                 </div>
+                {reservation.departmentLabel && (
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">Unidad Seleccionada:</span>
+                    <span className="font-bold text-[#4D7080]">{reservation.departmentLabel}</span>
+                  </div>
+                )}
                 <div className="flex justify-between">
                   <span className="text-slate-400">Cantidad de Huéspedes:</span>
-                  <span className="font-bold text-slate-900">{reservation.guestsCount} persona{reservation.guestsCount > 1 ? 's' : ''}</span>
+                  <span className="font-bold text-slate-900">
+                    {reservation.guestsCount} persona{reservation.guestsCount > 1 ? 's' : ''}
+                    {reservation.adultsCount !== undefined
+                      ? ` (${reservation.adultsCount} May.${reservation.minorsCount ? `, ${reservation.minorsCount} Men.` : ''}${reservation.infantsCount ? `, ${reservation.infantsCount} Niñ.` : ''})`
+                      : ''}
+                  </span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-400">Llegada Estimada:</span>

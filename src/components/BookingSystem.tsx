@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { LODGING_INFO, BANK_DETAILS } from '../data/lodgingData';
-import { Reservation, DiscountCoupon } from '../types';
+import { LODGING_INFO, BANK_DETAILS, DEPARTMENTS } from '../data/lodgingData';
+import { DepartmentId, Reservation, DiscountCoupon } from '../types';
 import { api, HostSettings, getPricePerNightForGuests } from '../services/api';
 import { AvailabilityCalendar } from './AvailabilityCalendar';
 import {
@@ -30,6 +30,9 @@ import {
   Ticket,
   Tag,
   X,
+  Building2,
+  Minus,
+  Plus,
 } from 'lucide-react';
 import { GuestGuideModal } from './GuestGuideModal';
 
@@ -38,8 +41,13 @@ interface BookingSystemProps {
   setCheckInDate: (date: string) => void;
   checkOutDate: string;
   setCheckOutDate: (date: string) => void;
+  selectedDepartment: DepartmentId;
+  onDepartmentChange: (dept: DepartmentId) => void;
+  adultsCount: number;
+  minorsCount: number;
+  infantsCount: number;
+  onUpdateGuests: (next: { adults?: number; minors?: number; infants?: number }) => void;
   guestsCount: number;
-  setGuestsCount: (count: number) => void;
   onReservationCreated: (reservation: Reservation) => void;
   existingReservations: Reservation[];
   hostSettings: HostSettings;
@@ -50,12 +58,18 @@ export const BookingSystem: React.FC<BookingSystemProps> = ({
   setCheckInDate,
   checkOutDate,
   setCheckOutDate,
+  selectedDepartment,
+  onDepartmentChange,
+  adultsCount,
+  minorsCount,
+  infantsCount,
+  onUpdateGuests,
   guestsCount,
-  setGuestsCount,
   onReservationCreated,
   existingReservations,
   hostSettings,
 }) => {
+  const currentDepartment = DEPARTMENTS.find((d) => d.id === selectedDepartment) || DEPARTMENTS[0];
   // Guest form state
   const [guestName, setGuestName] = useState('');
   const [guestEmail, setGuestEmail] = useState('');
@@ -241,6 +255,11 @@ export const BookingSystem: React.FC<BookingSystemProps> = ({
       checkOut: checkOutDate,
       nights,
       guestsCount,
+      department: selectedDepartment,
+      departmentLabel: currentDepartment.label,
+      adultsCount,
+      minorsCount,
+      infantsCount,
       estimatedArrival,
       specialRequests: specialReqsWithCoupon || '',
       pricePerNight,
@@ -286,13 +305,17 @@ export const BookingSystem: React.FC<BookingSystemProps> = ({
   };
 
   const generateWhatsAppMessage = (res: Reservation) => {
+    const guestBreakdown =
+      res.adultsCount !== undefined
+        ? ` (${res.adultsCount} Mayores${res.minorsCount ? `, ${res.minorsCount} Menores 3-17` : ''}${res.infantsCount ? `, ${res.infantsCount} Niños 0-2` : ''})`
+        : '';
     const text = `¡Hola Rodrigo! Acabo de registrar una solicitud de reserva en la web de Pasaje Montes:
 
 📌 *Código:* ${res.code}
-👤 *Huésped:* ${res.guestName}
+${res.departmentLabel ? `🏢 *Departamento:* ${res.departmentLabel}\n` : ''}👤 *Huésped:* ${res.guestName}
 📅 *Ingreso:* ${res.checkIn} (14:00 a 20:00hs)
 📅 *Salida:* ${res.checkOut} (10:00hs)
-🌙 *Estadía:* ${res.nights} noche(s) para ${res.guestsCount} persona(s)
+🌙 *Estadía:* ${res.nights} noche(s) para ${res.guestsCount} persona(s)${guestBreakdown}
 💰 *Total:* ${formatCurrency(res.totalPrice)}${res.couponCode ? ` (Cupón ${res.couponCode}: -${formatCurrency(res.couponDiscount || 0)})` : ''}
 💳 *Seña 50%:* ${formatCurrency(res.depositAmount)}
 🕒 *Llegada estimada:* ${res.estimatedArrival}
@@ -502,36 +525,160 @@ Te escribo para enviar el comprobante de transferencia y confirmar la reserva.`;
                   </div>
                 </div>
 
-                {/* Guests count */}
+                {/* Tipo de departamento */}
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center justify-between">
-                    <span>Cantidad de Huéspedes</span>
-                    <span className="text-[11px] text-slate-500">Capacidad máxima: 3 personas</span>
+                    <span className="flex items-center gap-1.5">
+                      <Building2 className="w-3.5 h-3.5 text-[#4D7080]" />
+                      <span>Tipo de Departamento</span>
+                    </span>
+                    <span className="text-[11px] text-slate-500">2 unidades disponibles</span>
                   </label>
-                  <div className="grid grid-cols-3 gap-3">
-                    {[1, 2, 3].map((num) => {
-                      const tierPrice = getPricePerNightForGuests(hostSettings, num);
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {DEPARTMENTS.map((dept) => {
+                      const isSelected = selectedDepartment === dept.id;
                       return (
                         <button
-                          key={num}
+                          key={dept.id}
                           type="button"
-                          onClick={() => setGuestsCount(num)}
-                          className={`py-2 px-2 rounded-xl border text-center font-bold text-sm transition-all cursor-pointer ${
-                            guestsCount === num
+                          onClick={() => onDepartmentChange(dept.id)}
+                          className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center justify-between ${
+                            isSelected
                               ? 'bg-[#4D7080] text-white border-[#4D7080] shadow-sm'
                               : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300 hover:bg-slate-50'
                           }`}
                         >
-                          <span className="block text-base">{num}</span>
-                          <span className="block text-[10px] font-normal mt-0.5">
-                            {num === 1 ? '1 persona' : `${num} personas`}
-                          </span>
-                          <span className={`block text-[11px] font-bold mt-1 ${guestsCount === num ? 'text-emerald-200' : 'text-[#4D7080]'}`}>
-                            {formatCurrency(tierPrice)}/noche
+                          <div>
+                            <span className="block text-sm font-extrabold">{dept.name}</span>
+                            <span
+                              className={`block text-[11px] font-medium mt-0.5 ${
+                                isSelected ? 'text-emerald-200' : 'text-slate-500'
+                              }`}
+                            >
+                              {dept.maxGuests} personas máximo
+                            </span>
+                          </div>
+                          <span
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                              isSelected ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
+                            }`}
+                          >
+                            Máx. {dept.maxGuests}
                           </span>
                         </button>
                       );
                     })}
+                  </div>
+                </div>
+
+                {/* Guests count con modalidad + / - */}
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center justify-between">
+                    <span className="flex items-center gap-1.5">
+                      <Users className="w-3.5 h-3.5 text-[#4D7080]" />
+                      <span>Huéspedes ({guestsCount} / {currentDepartment.maxGuests})</span>
+                    </span>
+                    <span className="text-[11px] text-slate-500">
+                      Capacidad máxima {currentDepartment.name}: {currentDepartment.maxGuests} personas
+                    </span>
+                  </label>
+                  <div className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100 px-4">
+                    {/* MAYORES */}
+                    <div className="py-3 flex items-center justify-between gap-3">
+                      <div>
+                        <span className="block text-xs font-extrabold text-slate-800">MAYORES</span>
+                        <span className="block text-[11px] text-slate-500">18 años o más</span>
+                      </div>
+                      <div className="flex items-center gap-2.5">
+                        <button
+                          type="button"
+                          onClick={() => onUpdateGuests({ adults: adultsCount - 1 })}
+                          disabled={adultsCount <= 1}
+                          className="w-8 h-8 rounded-lg border border-slate-300 flex items-center justify-center text-slate-700 hover:bg-slate-100 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                          aria-label="Disminuir mayores"
+                        >
+                          <Minus className="w-3.5 h-3.5" />
+                        </button>
+                        <span className="w-6 text-center text-sm font-black text-slate-900">
+                          {adultsCount}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => onUpdateGuests({ adults: adultsCount + 1 })}
+                          disabled={guestsCount >= currentDepartment.maxGuests}
+                          className="w-8 h-8 rounded-lg border border-[#4D7080] bg-[#4D7080]/10 flex items-center justify-center text-[#375663] hover:bg-[#4D7080] hover:text-white disabled:opacity-35 disabled:border-slate-200 disabled:bg-slate-50 disabled:text-slate-400 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                          aria-label="Aumentar mayores"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* MENORES 3 A 17 AÑOS */}
+                    <div className="py-3 flex items-center justify-between gap-3">
+                      <div>
+                        <span className="block text-xs font-extrabold text-slate-800">
+                          MENORES 3 A 17 AÑOS
+                        </span>
+                        <span className="block text-[11px] text-slate-500">De 3 a 17 años</span>
+                      </div>
+                      <div className="flex items-center gap-2.5">
+                        <button
+                          type="button"
+                          onClick={() => onUpdateGuests({ minors: minorsCount - 1 })}
+                          disabled={minorsCount <= 0}
+                          className="w-8 h-8 rounded-lg border border-slate-300 flex items-center justify-center text-slate-700 hover:bg-slate-100 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                          aria-label="Disminuir menores de 3 a 17 años"
+                        >
+                          <Minus className="w-3.5 h-3.5" />
+                        </button>
+                        <span className="w-6 text-center text-sm font-black text-slate-900">
+                          {minorsCount}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => onUpdateGuests({ minors: minorsCount + 1 })}
+                          disabled={guestsCount >= currentDepartment.maxGuests}
+                          className="w-8 h-8 rounded-lg border border-[#4D7080] bg-[#4D7080]/10 flex items-center justify-center text-[#375663] hover:bg-[#4D7080] hover:text-white disabled:opacity-35 disabled:border-slate-200 disabled:bg-slate-50 disabled:text-slate-400 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                          aria-label="Aumentar menores de 3 a 17 años"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* NIÑOS 0 A 2 AÑOS */}
+                    <div className="py-3 flex items-center justify-between gap-3">
+                      <div>
+                        <span className="block text-xs font-extrabold text-slate-800">
+                          NIÑOS 0 A 2 AÑOS
+                        </span>
+                        <span className="block text-[11px] text-slate-500">Bebés hasta 2 años</span>
+                      </div>
+                      <div className="flex items-center gap-2.5">
+                        <button
+                          type="button"
+                          onClick={() => onUpdateGuests({ infants: infantsCount - 1 })}
+                          disabled={infantsCount <= 0}
+                          className="w-8 h-8 rounded-lg border border-slate-300 flex items-center justify-center text-slate-700 hover:bg-slate-100 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                          aria-label="Disminuir niños de 0 a 2 años"
+                        >
+                          <Minus className="w-3.5 h-3.5" />
+                        </button>
+                        <span className="w-6 text-center text-sm font-black text-slate-900">
+                          {infantsCount}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => onUpdateGuests({ infants: infantsCount + 1 })}
+                          disabled={guestsCount >= currentDepartment.maxGuests}
+                          className="w-8 h-8 rounded-lg border border-[#4D7080] bg-[#4D7080]/10 flex items-center justify-center text-[#375663] hover:bg-[#4D7080] hover:text-white disabled:opacity-35 disabled:border-slate-200 disabled:bg-slate-50 disabled:text-slate-400 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                          aria-label="Aumentar niños de 0 a 2 años"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 </div>
 
@@ -584,17 +731,22 @@ Te escribo para enviar el comprobante de transferencia y confirmar la reserva.`;
                     </div>
 
                     <h4 className="text-lg font-bold text-slate-900 mt-1">
-                      {nights > 0 ? `${nights} Noche${nights > 1 ? 's' : ''}` : 'Seleccioná fechas'}
+                      {nights > 0 ? `${nights} Noche${nights > 1 ? 's' : ''} · ${currentDepartment.name}` : `${currentDepartment.name} · Seleccioná fechas`}
                     </h4>
                     <p className="text-xs text-slate-600 font-medium">
                       Tarifa: <strong className="text-slate-900 font-bold">{formatCurrency(pricePerNight)}</strong> / noche ({guestsCount} {guestsCount === 1 ? 'persona' : 'personas'})
+                    </p>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      {adultsCount} {adultsCount === 1 ? 'Mayor' : 'Mayores'}
+                      {minorsCount > 0 ? ` · ${minorsCount} ${minorsCount === 1 ? 'Menor' : 'Menores'} (3-17)` : ''}
+                      {infantsCount > 0 ? ` · ${infantsCount} ${infantsCount === 1 ? 'Niño' : 'Niños'} (0-2)` : ''}
                     </p>
                   </div>
 
                   {nights > 0 ? (
                     <div className="space-y-3 text-sm">
                       <div className="flex justify-between text-slate-600 text-xs sm:text-sm">
-                        <span>Tarifa ({guestsCount} {guestsCount === 1 ? 'persona' : 'personas'})</span>
+                        <span>{currentDepartment.name} ({guestsCount} {guestsCount === 1 ? 'persona' : 'personas'})</span>
                         <span className="font-semibold text-slate-800">{formatCurrency(pricePerNight)} / noche</span>
                       </div>
                       <div className="flex justify-between text-slate-600">
@@ -784,7 +936,7 @@ Te escribo para enviar el comprobante de transferencia y confirmar la reserva.`;
                   </h3>
                   <div className="flex flex-wrap items-center gap-2 mt-1">
                     <p className="text-xs text-slate-600 font-medium">
-                      Estadía del {checkInDate} al {checkOutDate} ({nights} noche{nights > 1 ? 's' : ''}, {guestsCount} persona{guestsCount > 1 ? 's' : ''})
+                      {currentDepartment.name} · Estadía del {checkInDate} al {checkOutDate} ({nights} noche{nights > 1 ? 's' : ''}, {guestsCount} persona{guestsCount > 1 ? 's' : ''})
                     </p>
                     <span className="text-slate-300">·</span>
                     <span className="text-xs font-bold text-slate-800">
@@ -983,6 +1135,18 @@ Te escribo para enviar el comprobante de transferencia y confirmar la reserva.`;
                   <p className="text-sm font-bold text-slate-800 mt-0.5">
                     {confirmedReservation.nights} noche(s) · {confirmedReservation.guestsCount} pers.
                   </p>
+                  {confirmedReservation.departmentLabel && (
+                    <span className="block text-[11px] font-semibold text-[#4D7080] mt-0.5">
+                      {confirmedReservation.departmentLabel}
+                    </span>
+                  )}
+                  {confirmedReservation.adultsCount !== undefined && (
+                    <span className="block text-[10px] text-slate-500 mt-0.5">
+                      {confirmedReservation.adultsCount} May.
+                      {confirmedReservation.minorsCount ? ` · ${confirmedReservation.minorsCount} Men. (3-17)` : ''}
+                      {confirmedReservation.infantsCount ? ` · ${confirmedReservation.infantsCount} Niñ. (0-2)` : ''}
+                    </span>
+                  )}
                 </div>
                 <div>
                   <span className="text-slate-400 font-medium">Total Estadía</span>

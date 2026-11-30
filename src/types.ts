@@ -15,6 +15,15 @@ export interface GalleryPhoto {
   badge?: string;
 }
 
+export type DepartmentId = 'dpto1' | 'dpto2';
+
+export interface DepartmentOption {
+  id: DepartmentId;
+  name: string;
+  maxGuests: number;
+  label: string;
+}
+
 export interface Reservation {
   id: string;
   code: string;
@@ -28,6 +37,11 @@ export interface Reservation {
   checkOut: string; // YYYY-MM-DD
   nights: number;
   guestsCount: number;
+  department?: DepartmentId;
+  departmentLabel?: string;
+  adultsCount?: number;
+  minorsCount?: number;
+  infantsCount?: number;
   estimatedArrival: string;
   specialRequests?: string;
   pricePerNight: number;

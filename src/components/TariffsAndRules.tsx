@@ -30,10 +30,10 @@ export const TariffsAndRules: React.FC<TariffsAndRulesProps> = ({ onOpenBooking,
   const conditions = [
     {
       title: 'Disponibilidad Flexible',
-      subtitle: 'Para 1, 2 o 3 personas',
-      desc: 'El departamento cuenta con sommier matrimonial Queen + individual de 1 plaza en 2 ambientes confortables.',
+      subtitle: 'Hasta 4 personas (2 departamentos)',
+      desc: 'Al contar con 2 departamentos en el complejo, podés elegir entre Dpto 1 (hasta 3 personas) o Dpto 2 (hasta 4 personas).',
       icon: Users,
-      badge: '1 a 3 huéspedes',
+      badge: '1 a 4 huéspedes',
     },
     {
       title: 'Horarios de Registro',
