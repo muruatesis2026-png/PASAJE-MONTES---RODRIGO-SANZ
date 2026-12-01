@@ -1,0 +1,54 @@
+name: Deploy Pasaje Montes to GitHub Pages
+
+on:
+  push:
+    branches: ['main']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: 'pages'
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Build production bundle
+        run: |
+          node -e "const fs=require('fs');let h=fs.readFileSync('index.html','utf8');h=h.replace(/\s*<script[^>]*src=\"\/assets\/index-[^\"]+\"[^>]*><\/script>/g,'').replace(/\s*<link[^>]*href=\"\/assets\/index-[^\"]+\"[^>]*>/g,'');if(!h.includes('/src/main.tsx')){h=h.replace('<div id=\"root\"></div>','<div id=\"root\"></div>\n    <script type=\"module\" src=\"/src/main.tsx\"></script>');}fs.writeFileSync('index.html',h);"
+          NODE_ENV=production npx vite build --outDir dist --emptyOutDir
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: 'dist'
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
