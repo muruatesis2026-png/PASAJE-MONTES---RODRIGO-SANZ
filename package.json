@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
-    "build": "node -e \"const fs=require('fs');let h=fs.readFileSync('index.html','utf8');h=h.replace(/\\s*<script[^>]*src=\\\"\\/assets\\/index-[^\\\"]+\\\"[^>]*><\\/script>/g,'').replace(/\\s*<link[^>]*href=\\\"\\/assets\\/index-[^\\\"]+\\\"[^>]*>/g,'');if(!h.includes('/src/main.tsx')){h=h.replace('<div id=\\\"root\\\"></div>','<div id=\\\"root\\\"></div>\\n    <script type=\\\"module\\\" src=\\\"/src/main.tsx\\\"></script>');}fs.writeFileSync('index.html',h);\" && vite build && rm -f assets/index-*.js assets/index-*.css && cp -rf dist/* .",
+    "build": "node -e \"const fs=require('fs');let h=fs.readFileSync('index.html','utf8');h=h.replace(/\\s*<script[^>]*src=\\\"\\/assets\\/index-[^\\\"]+\\\"[^>]*><\\/script>/g,'').replace(/\\s*<link[^>]*href=\\\"\\/assets\\/index-[^\\\"]+\\\"[^>]*>/g,'');if(!h.includes('/src/main.tsx')){h=h.replace('<div id=\\\"root\\\"></div>','<div id=\\\"root\\\"></div>\\n    <script type=\\\"module\\\" src=\\\"/src/main.tsx\\\"></script>');}fs.writeFileSync('index.html',h);\" && rm -f assets/index-*.js assets/index-*.css && NODE_ENV=production vite build",
     "start": "tsx server.ts",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
