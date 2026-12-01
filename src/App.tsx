@@ -32,7 +32,9 @@ export default function App() {
         path.includes('/anfitrion') ||
         path.includes('/admin') ||
         search.includes('panel=anfitrion') ||
-        search.includes('admin=true')
+        search.includes('admin=true') ||
+        search.includes('anfitrion') ||
+        search.includes('admin')
       ) {
         return 'anfitrion';
       }
@@ -183,7 +185,9 @@ export default function App() {
         path.includes('/anfitrion') ||
         path.includes('/admin') ||
         search.includes('panel=anfitrion') ||
-        search.includes('admin=true')
+        search.includes('admin=true') ||
+        search.includes('anfitrion') ||
+        search.includes('admin')
       ) {
         setCurrentPage('anfitrion');
       } else {

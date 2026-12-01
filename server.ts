@@ -361,6 +361,7 @@ async function setupServer() {
       res.sendFile(path.resolve(__dirname, 'dist', 'index.html'));
     });
   } else {
+    app.use('/assets', express.static(path.resolve(__dirname, 'assets')));
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
