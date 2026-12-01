@@ -73,7 +73,7 @@ Pasaje Montes - Alojamiento
 Teléfono / WhatsApp: ${LODGING_INFO.phoneDisplay}
 `;
 
-  const mailtoUrl = `mailto:${encodeURIComponent(res.guestEmail)}?subject=${encodeURIComponent(
+  const mailtoUrl = `mailto:${encodeURIComponent(res.guestEmail || '')}?subject=${encodeURIComponent(
     subject
   )}&body=${encodeURIComponent(bodyPlain)}`;
 

@@ -53,8 +53,9 @@ export interface Reservation {
   totalPrice: number;
   depositAmount: number; // 50%
   balanceDue: number; // 50%
-  status: 'pendiente_sena' | 'confirmada' | 'completada' | 'cancelada';
+  status: 'pendiente_sena' | 'confirmada' | 'completada' | 'cancelada' | 'abandonada';
   createdAt: string;
+  abandonedAt?: string;
 }
 
 export interface DiscountCoupon {
@@ -107,6 +108,7 @@ export interface ActivityLog {
   id: string;
   action:
     | 'creacion_reserva'
+    | 'reserva_abandonada'
     | 'modificacion_estado'
     | 'eliminacion_reserva'
     | 'bloqueo_fechas'

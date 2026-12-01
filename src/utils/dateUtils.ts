@@ -109,7 +109,7 @@ export function getAllUnavailableDates(
   // 2. Dates from active reservations
   if (Array.isArray(reservations)) {
     reservations.forEach((res) => {
-      if (!res || res.status === 'cancelada') return;
+      if (!res || res.status === 'cancelada' || res.status === 'abandonada') return;
       if (excludeReservationId && res.id === excludeReservationId) return;
       if (!res.checkIn || !res.checkOut) return;
 

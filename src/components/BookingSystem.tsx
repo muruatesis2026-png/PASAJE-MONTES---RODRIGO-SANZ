@@ -87,8 +87,10 @@ export const BookingSystem: React.FC<BookingSystemProps> = ({
   const [couponSuccess, setCouponSuccess] = useState<string | null>(null);
 
   // UI state
-  const [step, setStep] = useState<1 | 2 | 3>(1); // 1: Fechas & Precios, 2: Datos, 3: Confirmación
+  const [step, setStep] = useState<1 | 2 | 3>(1); // 1: Fechas & Datos de Reserva, 2: Detalle de Cotización, 3: Confirmación
   const [confirmedReservation, setConfirmedReservation] = useState<Reservation | null>(null);
+  const [abandonedMessage, setAbandonedMessage] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [stepSuccessNotice, setStepSuccessNotice] = useState<string | null>(null);
@@ -169,8 +171,11 @@ export const BookingSystem: React.FC<BookingSystemProps> = ({
     setCouponSuccess(null);
   };
 
-  // Step 1 validation with explicit user alerts
-  const handleGoToStep2 = () => {
+  // Step 1 validation (fechas + campos obligatorios del titular)
+  const handleGoToStep2 = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    setAbandonedMessage(null);
+
     if (!checkInDate) {
       setFormError('Por favor seleccioná la fecha de ingreso (check-in) en el calendario.');
       setStepSuccessNotice(null);
@@ -195,9 +200,23 @@ export const BookingSystem: React.FC<BookingSystemProps> = ({
       return;
     }
 
+    if (
+      !guestName.trim() ||
+      !guestPhone.trim() ||
+      !guestDni.trim() ||
+      !guestOrigin.trim() ||
+      !stayReason.trim()
+    ) {
+      setFormError(
+        'Por favor completá todos los campos obligatorios (*): Nombre y apellido, Teléfono/WhatsApp, DNI/Pasaporte, Ciudad o localidad de origen y Motivo de estadía.'
+      );
+      setStepSuccessNotice(null);
+      return;
+    }
+
     setFormError(null);
     setStepSuccessNotice(
-      `¡Fechas disponibles! El período del ${formatFriendlyDate(checkInDate)} al ${formatFriendlyDate(checkOutDate)} (${nights} noche${nights > 1 ? 's' : ''}) está libre. Avanzando al siguiente paso...`
+      `¡Datos de reserva completos! Revisá el Detalle de Cotización para el período del ${formatFriendlyDate(checkInDate)} al ${formatFriendlyDate(checkOutDate)} (${nights} noche${nights > 1 ? 's' : ''}).`
     );
     setStep(2);
 
@@ -219,38 +238,26 @@ export const BookingSystem: React.FC<BookingSystemProps> = ({
     }, 3000);
   };
 
-  const handleConfirmReservation = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!guestName.trim() || !guestEmail.trim() || !guestPhone.trim()) {
-      setFormError('Por favor completá nombre, teléfono / WhatsApp y correo electrónico.');
-      setStepSuccessNotice(null);
-      return;
-    }
-
-    if (!isRangeAvailable) {
-      const conflictMsg = rangeCheck.conflictDate
-        ? `El día ${formatFriendlyDate(rangeCheck.conflictDate)} ya se encuentra ocupado.`
-        : 'Una o más fechas ya fueron reservadas.';
-      setFormError(`Elige una fecha que no esté ocupada: ${conflictMsg}`);
-      setStepSuccessNotice(null);
-      return;
-    }
-
+  const buildReservationPayload = (status: 'pendiente_sena' | 'abandonada'): Reservation => {
     const randomDigits = Math.floor(1000 + Math.random() * 9000);
     const specialReqsWithCoupon = [
       specialRequests.trim(),
       appliedCoupon ? `[Cupón aplicado: ${appliedCoupon.code} (-${appliedCoupon.discountPercentage}%)]` : '',
-    ].filter(Boolean).join(' | ');
+    ]
+      .filter(Boolean)
+      .join(' | ');
 
-    const newReservation: Reservation = {
+    const nowIso = new Date().toISOString();
+
+    return {
       id: `res-${Date.now()}`,
       code: `PM-${randomDigits}`,
       guestName: guestName.trim(),
       guestEmail: guestEmail.trim(),
       guestPhone: guestPhone.trim(),
-      guestDni: guestDni.trim() || '',
-      guestOrigin: guestOrigin.trim() || '',
-      stayReason: stayReason.trim() || '',
+      guestDni: guestDni.trim(),
+      guestOrigin: guestOrigin.trim(),
+      stayReason: stayReason.trim(),
       checkIn: checkInDate,
       checkOut: checkOutDate,
       nights,
@@ -271,22 +278,94 @@ export const BookingSystem: React.FC<BookingSystemProps> = ({
       totalPrice,
       depositAmount,
       balanceDue,
-      status: 'pendiente_sena',
-      createdAt: new Date().toISOString(),
+      status,
+      createdAt: nowIso,
+      ...(status === 'abandonada' ? { abandonedAt: nowIso } : {}),
     };
+  };
 
-    const savedReservation = await api.createReservation(newReservation);
-    setConfirmedReservation(savedReservation);
-    onReservationCreated(savedReservation);
-    setFormError(null);
-    setStepSuccessNotice(
-      `¡Paso realizado correctamente! Tu reserva con código ${savedReservation.code} ha sido registrada con éxito en la base de datos.`
-    );
-    setStep(3);
+  const handleConfirmReservation = async () => {
+    if (isSubmitting) return;
+    if (
+      !guestName.trim() ||
+      !guestPhone.trim() ||
+      !guestDni.trim() ||
+      !guestOrigin.trim() ||
+      !stayReason.trim()
+    ) {
+      setFormError('Faltan datos obligatorios (*) del titular. Volvé al Paso 1 para completarlos.');
+      setStepSuccessNotice(null);
+      return;
+    }
 
-    const bookingEl = document.getElementById('reservas');
-    if (bookingEl) {
-      bookingEl.scrollIntoView({ behavior: 'smooth' });
+    if (!isRangeAvailable) {
+      const conflictMsg = rangeCheck.conflictDate
+        ? `El día ${formatFriendlyDate(rangeCheck.conflictDate)} ya se encuentra ocupado.`
+        : 'Una o más fechas ya fueron reservadas.';
+      setFormError(`Elige una fecha que no esté ocupada: ${conflictMsg}`);
+      setStepSuccessNotice(null);
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const newReservation = buildReservationPayload('pendiente_sena');
+      const savedReservation = await api.createReservation(newReservation);
+      api.notifyHostMovement(savedReservation, 'nueva_reserva').catch(() => {});
+
+      setConfirmedReservation(savedReservation);
+      onReservationCreated(savedReservation);
+      setFormError(null);
+      setAbandonedMessage(null);
+      setStepSuccessNotice(
+        `¡Paso realizado correctamente! Tu reserva con código ${savedReservation.code} ha sido registrada con éxito en la base de datos.`
+      );
+      setStep(3);
+
+      const bookingEl = document.getElementById('reservas');
+      if (bookingEl) {
+        bookingEl.scrollIntoView({ behavior: 'smooth' });
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleAbandonReservation = async () => {
+    if (isSubmitting) return;
+    setIsSubmitting(true);
+    try {
+      const abandonedRes = buildReservationPayload('abandonada');
+      const savedAbandoned = await api.createReservation(abandonedRes);
+      api.notifyHostMovement(savedAbandoned, 'reserva_abandonada').catch(() => {});
+
+      onReservationCreated(savedAbandoned);
+      setFormError(null);
+      setStepSuccessNotice(null);
+      setAbandonedMessage(
+        `La solicitud (${savedAbandoned.code}) fue marcada como abandonada. Las fechas consultadas continúan libres y disponibles.`
+      );
+      setCheckInDate('');
+      setCheckOutDate('');
+      setGuestName('');
+      setGuestEmail('');
+      setGuestPhone('');
+      setGuestDni('');
+      setGuestOrigin('');
+      setStayReason('');
+      setSpecialRequests('');
+      setAppliedCoupon(null);
+      setCouponInput('');
+      setCouponError(null);
+      setCouponSuccess(null);
+      setStep(1);
+
+      const bookingEl = document.getElementById('reservas');
+      if (bookingEl) {
+        bookingEl.scrollIntoView({ behavior: 'smooth' });
+      }
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -331,11 +410,13 @@ Te escribo para enviar el comprobante de transferencia y confirmar la reserva.`;
     setCheckOutDate('');
     setStep(1);
     setConfirmedReservation(null);
+    setAbandonedMessage(null);
     setGuestName('');
     setGuestEmail('');
     setGuestPhone('');
     setGuestDni('');
     setGuestOrigin('');
+    setStayReason('');
     setSpecialRequests('');
     setFormError(null);
     setStepSuccessNotice(null);
@@ -398,6 +479,27 @@ Te escribo para enviar el comprobante de transferencia y confirmar la reserva.`;
             </div>
           </div>
         </div>
+
+        {/* Abandoned Booking Notice */}
+        {abandonedMessage && step === 1 && (
+          <div className="mb-6 p-4 rounded-xl bg-slate-100 border border-slate-300 text-slate-800 text-sm flex items-start justify-between gap-3 animate-in fade-in">
+            <div className="flex items-start gap-3">
+              <Ban className="w-5 h-5 shrink-0 text-slate-500 mt-0.5" />
+              <div>
+                <p className="font-bold text-slate-900">Reserva abandonada</p>
+                <p className="text-xs text-slate-600 mt-0.5">{abandonedMessage}</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setAbandonedMessage(null)}
+              className="p-1 text-slate-400 hover:text-slate-600 cursor-pointer"
+              aria-label="Cerrar aviso"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
 
         {/* Step Success Alert (shows when dates are available or step completes) */}
         {stepSuccessNotice && (
@@ -698,13 +800,16 @@ Te escribo para enviar el comprobante de transferencia y confirmar la reserva.`;
                 </div>
               </div>
 
-              {/* Right Column: Real-time Price Breakdown Box */}
-              <div className="lg:col-span-5 bg-white rounded-2xl p-6 shadow-sm border border-slate-200 flex flex-col justify-between space-y-6">
-                <div>
-                  <div className="border-b border-slate-100 pb-3 mb-4">
+              {/* Right Column: DATOS DE RESERVA (sin precios) + Formulario Titular */}
+              <form
+                onSubmit={handleGoToStep2}
+                className="lg:col-span-5 bg-white rounded-2xl p-6 shadow-sm border border-slate-200 flex flex-col justify-between space-y-5"
+              >
+                <div className="space-y-4">
+                  <div className="border-b border-slate-100 pb-3">
                     <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                        Detalle de Cotización
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-[#4D7080]">
+                        DATOS DE RESERVA
                       </span>
                       <div className="flex items-center gap-1.5">
                         {isRangeAvailable && nights > 0 ? (
@@ -730,158 +835,178 @@ Te escribo para enviar el comprobante de transferencia y confirmar la reserva.`;
                       </div>
                     </div>
 
-                    <h4 className="text-lg font-bold text-slate-900 mt-1">
-                      {nights > 0 ? `${nights} Noche${nights > 1 ? 's' : ''} · ${currentDepartment.name}` : `${currentDepartment.name} · Seleccioná fechas`}
+                    <h4 className="text-lg font-bold text-slate-900 mt-1.5">
+                      {nights > 0
+                        ? `${nights} Noche${nights > 1 ? 's' : ''} · ${currentDepartment.name}`
+                        : `${currentDepartment.name} · Seleccioná fechas`}
                     </h4>
-                    <p className="text-xs text-slate-600 font-medium">
-                      Tarifa: <strong className="text-slate-900 font-bold">{formatCurrency(pricePerNight)}</strong> / noche ({guestsCount} {guestsCount === 1 ? 'persona' : 'personas'})
-                    </p>
-                    <p className="text-[11px] text-slate-500 mt-0.5">
-                      {adultsCount} {adultsCount === 1 ? 'Mayor' : 'Mayores'}
-                      {minorsCount > 0 ? ` · ${minorsCount} ${minorsCount === 1 ? 'Menor' : 'Menores'} (3-17)` : ''}
-                      {infantsCount > 0 ? ` · ${infantsCount} ${infantsCount === 1 ? 'Niño' : 'Niños'} (0-2)` : ''}
-                    </p>
-                  </div>
 
-                  {nights > 0 ? (
-                    <div className="space-y-3 text-sm">
-                      <div className="flex justify-between text-slate-600 text-xs sm:text-sm">
-                        <span>{currentDepartment.name} ({guestsCount} {guestsCount === 1 ? 'persona' : 'personas'})</span>
-                        <span className="font-semibold text-slate-800">{formatCurrency(pricePerNight)} / noche</span>
+                    {/* Detalles de la reserva realizada (sin precios) */}
+                    <div className="mt-2.5 p-3 rounded-xl bg-[#FBF8F3] border border-slate-200/80 space-y-1.5 text-xs">
+                      <div className="flex items-center justify-between text-slate-700">
+                        <span className="text-slate-500">Departamento:</span>
+                        <span className="font-bold text-slate-900">{currentDepartment.label}</span>
                       </div>
-                      <div className="flex justify-between text-slate-600">
-                        <span>Subtotal ({nights} {nights === 1 ? 'noche' : 'noches'})</span>
-                        <span className="font-semibold text-slate-800">{formatCurrency(subtotal)}</span>
-                      </div>
-
-                      {hasDiscount && (
-                        <div className="flex justify-between text-emerald-700 font-semibold bg-emerald-50 px-2.5 py-1.5 rounded-lg border border-emerald-100">
-                          <span className="flex items-center gap-1 text-xs">
-                            <Sparkles className="w-3.5 h-3.5" />
-                            Bonificación 3+ noches ({discountPercentage}%)
-                          </span>
-                          <span>-{formatCurrency(stayDiscountAmount)}</span>
-                        </div>
-                      )}
-
-                      {/* Espacio para Cupón de Descuento */}
-                      <div className="pt-2 pb-1 border-t border-slate-100 space-y-2">
-                        <div className="flex items-center justify-between">
-                          <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                            <Ticket className="w-3.5 h-3.5 text-purple-600" />
-                            <span>¿Tenés un cupón de descuento?</span>
-                          </label>
-                          {appliedCoupon && (
-                            <button
-                              type="button"
-                              onClick={handleRemoveCoupon}
-                              className="text-[11px] font-semibold text-red-500 hover:text-red-700 hover:underline cursor-pointer"
-                            >
-                              Quitar cupón
-                            </button>
-                          )}
-                        </div>
-
-                        {!appliedCoupon ? (
-                          <div className="flex items-center gap-2">
-                            <input
-                              type="text"
-                              value={couponInput}
-                              onChange={(e) => {
-                                setCouponInput(e.target.value.toUpperCase());
-                                setCouponError(null);
-                              }}
-                              placeholder="Ingresá tu código"
-                              className="flex-1 px-3 py-1.5 text-xs font-mono font-bold uppercase tracking-wider bg-slate-50 border border-slate-300 rounded-lg focus:bg-white focus:ring-1 focus:ring-purple-500 focus:border-purple-500"
-                            />
-                            <button
-                              type="button"
-                              onClick={handleApplyCoupon}
-                              className="px-3.5 py-1.5 bg-purple-700 hover:bg-purple-800 text-white font-bold text-xs rounded-lg transition-colors cursor-pointer"
-                            >
-                              Aplicar
-                            </button>
-                          </div>
-                        ) : (
-                          <div className="p-2.5 rounded-xl bg-purple-50/80 border border-purple-200 flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-2">
-                              <CheckCircle2 className="w-4 h-4 text-purple-700 shrink-0" />
-                              <div className="text-xs">
-                                <span className="font-mono font-bold text-purple-950">
-                                  {appliedCoupon.code}
-                                </span>
-                                <span className="ml-1.5 font-bold text-purple-700">
-                                  (-{appliedCoupon.discountPercentage}% OFF)
-                                </span>
-                              </div>
-                            </div>
-                            <span className="text-xs font-bold text-purple-900">
-                              -{formatCurrency(couponDiscountAmount)}
-                            </span>
-                          </div>
-                        )}
-
-                        {couponError && (
-                          <p className="text-[11px] text-red-600 font-medium flex items-center gap-1">
-                            <AlertCircle className="w-3 h-3 shrink-0" />
-                            <span>{couponError}</span>
-                          </p>
-                        )}
-                        {couponSuccess && (
-                          <p className="text-[11px] text-emerald-700 font-semibold flex items-center gap-1">
-                            <Check className="w-3 h-3 shrink-0" />
-                            <span>{couponSuccess}</span>
-                          </p>
-                        )}
-                      </div>
-
-                      {appliedCoupon && (
-                        <div className="flex justify-between text-purple-700 font-semibold bg-purple-50 px-2.5 py-1.5 rounded-lg border border-purple-100 text-xs">
-                          <span className="flex items-center gap-1">
-                            <Ticket className="w-3.5 h-3.5" />
-                            Descuento Cupón {appliedCoupon.code} ({appliedCoupon.discountPercentage}%)
-                          </span>
-                          <span className="font-bold">-{formatCurrency(couponDiscountAmount)}</span>
-                        </div>
-                      )}
-
-                      <div className="pt-3 border-t border-slate-200 flex justify-between items-baseline">
-                        <div>
-                          <span className="text-base font-bold text-slate-900 block">Total Estadía:</span>
-                          {totalDiscountAmount > 0 && (
-                            <span className="text-[11px] font-bold text-emerald-700">
-                              ¡Ahorrás {formatCurrency(totalDiscountAmount)} en total!
-                            </span>
-                          )}
-                        </div>
-                        <span className="text-2xl font-black text-[#4D7080]">
-                          {formatCurrency(totalPrice)}
+                      <div className="flex items-center justify-between text-slate-700">
+                        <span className="text-slate-500">Ingreso / Salida:</span>
+                        <span className="font-bold text-slate-900">
+                          {checkInDate && checkOutDate
+                            ? `${formatFriendlyDate(checkInDate)} al ${formatFriendlyDate(checkOutDate)}`
+                            : 'A seleccionar en calendario'}
                         </span>
                       </div>
+                      <div className="flex items-center justify-between text-slate-700">
+                        <span className="text-slate-500">Huéspedes:</span>
+                        <span className="font-bold text-slate-900">
+                          {guestsCount} {guestsCount === 1 ? 'persona' : 'personas'}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-500 text-right">
+                        {adultsCount} {adultsCount === 1 ? 'Mayor' : 'Mayores'}
+                        {minorsCount > 0 ? ` · ${minorsCount} ${minorsCount === 1 ? 'Menor' : 'Menores'} (3-17)` : ''}
+                        {infantsCount > 0 ? ` · ${infantsCount} ${infantsCount === 1 ? 'Niño' : 'Niños'} (0-2)` : ''}
+                      </p>
+                    </div>
+                  </div>
 
-                      {/* 50% deposit breakdown */}
-                      <div className="mt-4 p-3.5 rounded-xl bg-[#F8F6F0] border border-slate-200/80 space-y-2 text-xs">
-                        <div className="flex justify-between font-bold text-slate-800">
-                          <span>Seña del 50% (para reservar):</span>
-                          <span className="text-emerald-700">{formatCurrency(depositAmount)}</span>
-                        </div>
-                        <div className="flex justify-between text-slate-600">
-                          <span>Saldo restante al ingreso:</span>
-                          <span>{formatCurrency(balanceDue)}</span>
-                        </div>
+                  {/* Formulario de Datos del Titular */}
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h5 className="text-xs font-extrabold uppercase tracking-wider text-slate-800">
+                        Datos del Titular de la Reserva
+                      </h5>
+                      <span className="text-[10px] font-semibold text-slate-400">
+                        * Campos obligatorios
+                      </span>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Nombre y apellido <span className="text-red-500">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={guestName}
+                        onChange={(e) => setGuestName(e.target.value)}
+                        placeholder="Ej: Laura Martínez"
+                        className="w-full px-3.5 py-2 bg-slate-50 focus:bg-white border border-slate-300 rounded-xl text-slate-900 text-xs sm:text-sm focus:ring-2 focus:ring-[#4D7080] focus:outline-none"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                          Teléfono / WhatsApp <span className="text-red-500">*</span>
+                        </label>
+                        <input
+                          type="tel"
+                          required
+                          value={guestPhone}
+                          onChange={(e) => setGuestPhone(e.target.value)}
+                          placeholder="Ej: +54 9 351 123-4567"
+                          className="w-full px-3.5 py-2 bg-slate-50 focus:bg-white border border-slate-300 rounded-xl text-slate-900 text-xs sm:text-sm focus:ring-2 focus:ring-[#4D7080] focus:outline-none"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                          Correo electrónico <span className="text-[10px] font-normal text-slate-400">(opcional)</span>
+                        </label>
+                        <input
+                          type="email"
+                          value={guestEmail}
+                          onChange={(e) => setGuestEmail(e.target.value)}
+                          placeholder="Ej: laura@gmail.com"
+                          className="w-full px-3.5 py-2 bg-slate-50 focus:bg-white border border-slate-300 rounded-xl text-slate-900 text-xs sm:text-sm focus:ring-2 focus:ring-[#4D7080] focus:outline-none"
+                        />
                       </div>
                     </div>
-                  ) : (
-                    <div className="py-8 text-center text-slate-400 text-xs">
-                      Seleccioná fecha de ingreso y salida en el calendario para cotizar.
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                          DNI / Pasaporte <span className="text-red-500">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={guestDni}
+                          onChange={(e) => setGuestDni(e.target.value)}
+                          placeholder="Ej: 32.456.789"
+                          className="w-full px-3.5 py-2 bg-slate-50 focus:bg-white border border-slate-300 rounded-xl text-slate-900 text-xs sm:text-sm focus:ring-2 focus:ring-[#4D7080] focus:outline-none"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                          Ciudad o localidad de origen <span className="text-red-500">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={guestOrigin}
+                          onChange={(e) => setGuestOrigin(e.target.value)}
+                          placeholder="Ej: Córdoba Capital"
+                          className="w-full px-3.5 py-2 bg-slate-50 focus:bg-white border border-slate-300 rounded-xl text-slate-900 text-xs sm:text-sm focus:ring-2 focus:ring-[#4D7080] focus:outline-none"
+                        />
+                      </div>
                     </div>
-                  )}
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                          Horario estimado de llegada
+                        </label>
+                        <select
+                          value={estimatedArrival}
+                          onChange={(e) => setEstimatedArrival(e.target.value)}
+                          className="w-full px-3.5 py-2 bg-slate-50 focus:bg-white border border-slate-300 rounded-xl text-slate-900 text-xs sm:text-sm focus:ring-2 focus:ring-[#4D7080] focus:outline-none"
+                        >
+                          <option value="14:00 hs">14:00 hs (Apertura Check-in)</option>
+                          <option value="15:00 hs">15:00 hs</option>
+                          <option value="16:00 hs">16:00 hs</option>
+                          <option value="17:00 hs">17:00 hs</option>
+                          <option value="18:00 hs">18:00 hs</option>
+                          <option value="19:00 hs">19:00 hs</option>
+                          <option value="20:00 hs">20:00 hs (Límite Check-in)</option>
+                          <option value="A coordinar">A coordinar con Rodrigo</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                          Motivo de estadía <span className="text-red-500">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={stayReason}
+                          onChange={(e) => setStayReason(e.target.value)}
+                          placeholder="Ej: Turismo, descanso, trabajo..."
+                          className="w-full px-3.5 py-2 bg-slate-50 focus:bg-white border border-slate-300 rounded-xl text-slate-900 text-xs sm:text-sm focus:ring-2 focus:ring-[#4D7080] focus:outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Peticiones especiales o notas <span className="text-[10px] font-normal text-slate-400">(opcional)</span>
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={specialRequests}
+                        onChange={(e) => setSpecialRequests(e.target.value)}
+                        placeholder="Ej: Ingresaremos con vehículo en la cochera, horario especial, etc."
+                        className="w-full px-3.5 py-2 bg-slate-50 focus:bg-white border border-slate-300 rounded-xl text-slate-900 text-xs sm:text-sm focus:ring-2 focus:ring-[#4D7080] focus:outline-none"
+                      ></textarea>
+                    </div>
+                  </div>
                 </div>
 
                 <div>
                   <button
-                    type="button"
-                    onClick={handleGoToStep2}
+                    type="submit"
                     className={`w-full py-3.5 px-4 rounded-xl font-bold text-sm shadow transition-all flex items-center justify-center gap-2 cursor-pointer ${
                       nights > 0 && isRangeAvailable
                         ? 'bg-[#4D7080] hover:bg-[#375663] text-white hover:shadow-md'
@@ -899,7 +1024,7 @@ Te escribo para enviar el comprobante de transferencia y confirmar la reserva.`;
                       </>
                     ) : (
                       <>
-                        <span>Continuar con mis datos</span>
+                        <span>Ver Detalle de Cotización</span>
                         <ArrowRight className="w-4 h-4" />
                       </>
                     )}
@@ -910,193 +1035,274 @@ Te escribo para enviar el comprobante de transferencia y confirmar la reserva.`;
                       ? '⚠️ Una o más fechas seleccionadas están ocupadas. Elegí fechas libres en verde para avanzar.'
                       : nights <= 0
                       ? 'Hacé clic en el día de llegada y luego en el día de salida en el calendario.'
-                      : '✓ Fechas disponibles. Hacé clic para completar tus datos y generar la reserva.'}
+                      : '✓ Completá los campos obligatorios (*) y avanzá al Paso 2 para ver el valor total.'}
                   </p>
                 </div>
-              </div>
+              </form>
             </div>
           </div>
         )}
 
-        {/* STEP 2: Datos del Huésped */}
+        {/* STEP 2: DETALLE DE COTIZACIÓN + CONFIRMAR / ABANDONAR */}
         {step === 2 && (
-          <form
-            onSubmit={handleConfirmReservation}
-            className="bg-[#FBF8F3] rounded-3xl p-6 sm:p-10 shadow-lg border border-slate-200/80"
-          >
-            <div className="space-y-6">
-              <div className="flex items-center justify-between border-b border-slate-200 pb-4">
-                <div>
-                  <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold mb-1 border border-emerald-200">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>Paso 1 completado: Fechas disponibles</span>
+          <div className="bg-[#FBF8F3] rounded-3xl p-6 sm:p-10 shadow-lg border border-slate-200/80 space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4">
+              <div>
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold mb-1 border border-emerald-200">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Paso 1 completado: Datos de reserva cargados</span>
+                </div>
+                <h3 className="text-xl sm:text-2xl font-extrabold text-slate-900">
+                  Paso 2: Detalle de Cotización
+                </h3>
+                <p className="text-xs text-slate-600 font-medium mt-1">
+                  Titular: <strong className="text-slate-900">{guestName}</strong> · {currentDepartment.label} · {formatFriendlyDate(checkInDate)} al {formatFriendlyDate(checkOutDate)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setStep(1);
+                  setFormError(null);
+                }}
+                className="text-xs font-semibold text-[#4D7080] hover:underline cursor-pointer"
+              >
+                ← Modificar fechas o datos
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              {/* Left: Resumen de Datos Ingresados */}
+              <div className="lg:col-span-5 bg-white rounded-2xl p-5 border border-slate-200 shadow-2xs space-y-3 text-xs">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block border-b border-slate-100 pb-2">
+                  Resumen de Datos de Reserva
+                </span>
+                <div className="space-y-2">
+                  <div className="flex justify-between gap-2">
+                    <span className="text-slate-500">Departamento:</span>
+                    <span className="font-bold text-slate-900 text-right">{currentDepartment.label}</span>
                   </div>
-                  <h3 className="text-xl font-bold text-slate-900">
-                    Paso 2: Datos del Titular de la Reserva
-                  </h3>
-                  <div className="flex flex-wrap items-center gap-2 mt-1">
-                    <p className="text-xs text-slate-600 font-medium">
-                      {currentDepartment.name} · Estadía del {checkInDate} al {checkOutDate} ({nights} noche{nights > 1 ? 's' : ''}, {guestsCount} persona{guestsCount > 1 ? 's' : ''})
-                    </p>
-                    <span className="text-slate-300">·</span>
-                    <span className="text-xs font-bold text-slate-800">
-                      Total: {formatCurrency(totalPrice)}
+                  <div className="flex justify-between gap-2">
+                    <span className="text-slate-500">Estadía:</span>
+                    <span className="font-bold text-slate-900 text-right">
+                      {nights} noche{nights > 1 ? 's' : ''} ({checkInDate} al {checkOutDate})
                     </span>
-                    {appliedCoupon && (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-purple-700 bg-purple-50 px-2 py-0.5 rounded-md border border-purple-200">
-                        <Ticket className="w-3 h-3" />
-                        Cupón {appliedCoupon.code} (-{appliedCoupon.discountPercentage}% OFF)
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span className="text-slate-500">Huéspedes:</span>
+                    <span className="font-bold text-slate-900 text-right">
+                      {guestsCount} pers. ({adultsCount} May.
+                      {minorsCount > 0 ? `, ${minorsCount} Men.` : ''}
+                      {infantsCount > 0 ? `, ${infantsCount} Niñ.` : ''})
+                    </span>
+                  </div>
+                  <div className="border-t border-slate-100 pt-2 flex justify-between gap-2">
+                    <span className="text-slate-500">Titular:</span>
+                    <span className="font-bold text-slate-900 text-right">{guestName}</span>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span className="text-slate-500">Teléfono / WhatsApp:</span>
+                    <span className="font-semibold text-slate-800 text-right">{guestPhone}</span>
+                  </div>
+                  {guestEmail && (
+                    <div className="flex justify-between gap-2">
+                      <span className="text-slate-500">Correo electrónico:</span>
+                      <span className="font-semibold text-slate-800 text-right">{guestEmail}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between gap-2">
+                    <span className="text-slate-500">DNI / Pasaporte:</span>
+                    <span className="font-semibold text-slate-800 text-right">{guestDni}</span>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span className="text-slate-500">Ciudad de origen:</span>
+                    <span className="font-semibold text-slate-800 text-right">{guestOrigin}</span>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span className="text-slate-500">Llegada estimada:</span>
+                    <span className="font-semibold text-slate-800 text-right">{estimatedArrival}</span>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span className="text-slate-500">Motivo de estadía:</span>
+                    <span className="font-semibold text-slate-800 text-right">{stayReason}</span>
+                  </div>
+                  {specialRequests && (
+                    <div className="border-t border-slate-100 pt-2">
+                      <span className="text-slate-500 block mb-0.5">Peticiones / Notas:</span>
+                      <span className="text-slate-700 italic">{specialRequests}</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Right: DETALLE DE COTIZACIÓN completo */}
+              <div className="lg:col-span-7 bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-4">
+                <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-[#4D7080]">
+                    DETALLE DE COTIZACIÓN
+                  </span>
+                  <span className="text-xs font-bold text-slate-600">
+                    Tarifa: <strong className="text-slate-900">{formatCurrency(pricePerNight)}</strong> / noche
+                  </span>
+                </div>
+
+                <div className="space-y-3 text-sm">
+                  <div className="flex justify-between text-slate-600 text-xs sm:text-sm">
+                    <span>
+                      {currentDepartment.name} ({guestsCount} {guestsCount === 1 ? 'persona' : 'personas'})
+                    </span>
+                    <span className="font-semibold text-slate-800">{formatCurrency(pricePerNight)} / noche</span>
+                  </div>
+                  <div className="flex justify-between text-slate-600">
+                    <span>
+                      Subtotal ({nights} {nights === 1 ? 'noche' : 'noches'})
+                    </span>
+                    <span className="font-semibold text-slate-800">{formatCurrency(subtotal)}</span>
+                  </div>
+
+                  {hasDiscount && (
+                    <div className="flex justify-between text-emerald-700 font-semibold bg-emerald-50 px-2.5 py-1.5 rounded-lg border border-emerald-100">
+                      <span className="flex items-center gap-1 text-xs">
+                        <Sparkles className="w-3.5 h-3.5" />
+                        Bonificación 3+ noches ({discountPercentage}%)
                       </span>
+                      <span>-{formatCurrency(stayDiscountAmount)}</span>
+                    </div>
+                  )}
+
+                  {/* Espacio para Cupón de Descuento */}
+                  <div className="pt-2 pb-1 border-t border-slate-100 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                        <Ticket className="w-3.5 h-3.5 text-purple-600" />
+                        <span>¿Tenés un cupón de descuento?</span>
+                      </label>
+                      {appliedCoupon && (
+                        <button
+                          type="button"
+                          onClick={handleRemoveCoupon}
+                          className="text-[11px] font-semibold text-red-500 hover:text-red-700 hover:underline cursor-pointer"
+                        >
+                          Quitar cupón
+                        </button>
+                      )}
+                    </div>
+
+                    {!appliedCoupon ? (
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          value={couponInput}
+                          onChange={(e) => {
+                            setCouponInput(e.target.value.toUpperCase());
+                            setCouponError(null);
+                          }}
+                          placeholder="Ingresá tu código"
+                          className="flex-1 px-3 py-1.5 text-xs font-mono font-bold uppercase tracking-wider bg-slate-50 border border-slate-300 rounded-lg focus:bg-white focus:ring-1 focus:ring-purple-500 focus:border-purple-500"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleApplyCoupon}
+                          className="px-3.5 py-1.5 bg-purple-700 hover:bg-purple-800 text-white font-bold text-xs rounded-lg transition-colors cursor-pointer"
+                        >
+                          Aplicar
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="p-2.5 rounded-xl bg-purple-50/80 border border-purple-200 flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <CheckCircle2 className="w-4 h-4 text-purple-700 shrink-0" />
+                          <div className="text-xs">
+                            <span className="font-mono font-bold text-purple-950">
+                              {appliedCoupon.code}
+                            </span>
+                            <span className="ml-1.5 font-bold text-purple-700">
+                              (-{appliedCoupon.discountPercentage}% OFF)
+                            </span>
+                          </div>
+                        </div>
+                        <span className="text-xs font-bold text-purple-900">
+                          -{formatCurrency(couponDiscountAmount)}
+                        </span>
+                      </div>
+                    )}
+
+                    {couponError && (
+                      <p className="text-[11px] text-red-600 font-medium flex items-center gap-1">
+                        <AlertCircle className="w-3 h-3 shrink-0" />
+                        <span>{couponError}</span>
+                      </p>
+                    )}
+                    {couponSuccess && (
+                      <p className="text-[11px] text-emerald-700 font-semibold flex items-center gap-1">
+                        <Check className="w-3 h-3 shrink-0" />
+                        <span>{couponSuccess}</span>
+                      </p>
                     )}
                   </div>
+
+                  {appliedCoupon && (
+                    <div className="flex justify-between text-purple-700 font-semibold bg-purple-50 px-2.5 py-1.5 rounded-lg border border-purple-100 text-xs">
+                      <span className="flex items-center gap-1">
+                        <Ticket className="w-3.5 h-3.5" />
+                        Descuento Cupón {appliedCoupon.code} ({appliedCoupon.discountPercentage}%)
+                      </span>
+                      <span className="font-bold">-{formatCurrency(couponDiscountAmount)}</span>
+                    </div>
+                  )}
+
+                  <div className="pt-3 border-t border-slate-200 flex justify-between items-baseline">
+                    <div>
+                      <span className="text-base font-bold text-slate-900 block">Total Estadía:</span>
+                      {totalDiscountAmount > 0 && (
+                        <span className="text-[11px] font-bold text-emerald-700">
+                          ¡Ahorrás {formatCurrency(totalDiscountAmount)} en total!
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-2xl font-black text-[#4D7080]">
+                      {formatCurrency(totalPrice)}
+                    </span>
+                  </div>
+
+                  {/* 50% deposit breakdown */}
+                  <div className="p-3.5 rounded-xl bg-[#F8F6F0] border border-slate-200/80 space-y-2 text-xs">
+                    <div className="flex justify-between font-bold text-slate-800">
+                      <span>Seña del 50% (para reservar):</span>
+                      <span className="text-emerald-700">{formatCurrency(depositAmount)}</span>
+                    </div>
+                    <div className="flex justify-between text-slate-600">
+                      <span>Saldo restante al ingreso:</span>
+                      <span>{formatCurrency(balanceDue)}</span>
+                    </div>
+                  </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setStep(1);
-                    setFormError(null);
-                  }}
-                  className="text-xs font-semibold text-[#4D7080] hover:underline cursor-pointer"
-                >
-                  ← Cambiar fechas
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Nombre y Apellido *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={guestName}
-                    onChange={(e) => setGuestName(e.target.value)}
-                    placeholder="Ej: Laura Martínez"
-                    className="w-full px-4 py-2.5 bg-white border border-slate-300 rounded-xl text-slate-900 text-sm focus:ring-2 focus:ring-[#4D7080] focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Teléfono / WhatsApp *
-                  </label>
-                  <input
-                    type="tel"
-                    required
-                    value={guestPhone}
-                    onChange={(e) => setGuestPhone(e.target.value)}
-                    placeholder="Ej: +54 9 351 123-4567"
-                    className="w-full px-4 py-2.5 bg-white border border-slate-300 rounded-xl text-slate-900 text-sm focus:ring-2 focus:ring-[#4D7080] focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Correo Electrónico *
-                  </label>
-                  <input
-                    type="email"
-                    required
-                    value={guestEmail}
-                    onChange={(e) => setGuestEmail(e.target.value)}
-                    placeholder="Ej: laura@gmail.com"
-                    className="w-full px-4 py-2.5 bg-white border border-slate-300 rounded-xl text-slate-900 text-sm focus:ring-2 focus:ring-[#4D7080] focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    DNI / Pasaporte
-                  </label>
-                  <input
-                    type="text"
-                    value={guestDni}
-                    onChange={(e) => setGuestDni(e.target.value)}
-                    placeholder="Ej: 32.456.789"
-                    className="w-full px-4 py-2.5 bg-white border border-slate-300 rounded-xl text-slate-900 text-sm focus:ring-2 focus:ring-[#4D7080] focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Ciudad o Localidad de Origen
-                  </label>
-                  <input
-                    type="text"
-                    value={guestOrigin}
-                    onChange={(e) => setGuestOrigin(e.target.value)}
-                    placeholder="Ej: Córdoba Capital, Rosario, Bs As..."
-                    className="w-full px-4 py-2.5 bg-white border border-slate-300 rounded-xl text-slate-900 text-sm focus:ring-2 focus:ring-[#4D7080] focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Horario estimado de llegada
-                  </label>
-                  <select
-                    value={estimatedArrival}
-                    onChange={(e) => setEstimatedArrival(e.target.value)}
-                    className="w-full px-4 py-2.5 bg-white border border-slate-300 rounded-xl text-slate-900 text-sm focus:ring-2 focus:ring-[#4D7080] focus:outline-none"
-                  >
-                    <option value="14:00 hs">14:00 hs (Apertura Check-in)</option>
-                    <option value="15:00 hs">15:00 hs</option>
-                    <option value="16:00 hs">16:00 hs</option>
-                    <option value="17:00 hs">17:00 hs</option>
-                    <option value="18:00 hs">18:00 hs</option>
-                    <option value="19:00 hs">19:00 hs</option>
-                    <option value="20:00 hs">20:00 hs (Límite Check-in)</option>
-                    <option value="A coordinar">A coordinar con Rodrigo</option>
-                  </select>
-                </div>
-
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Motivo de estadía:
-                  </label>
-                  <input
-                    type="text"
-                    value={stayReason}
-                    onChange={(e) => setStayReason(e.target.value)}
-                    placeholder="Ej: Turismo, descanso, trabajo, visita familiar, trámite..."
-                    className="w-full px-4 py-2.5 bg-white border border-slate-300 rounded-xl text-slate-900 text-sm focus:ring-2 focus:ring-[#4D7080] focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Peticiones especiales o notas (opcional)
-                </label>
-                <textarea
-                  rows={2}
-                  value={specialRequests}
-                  onChange={(e) => setSpecialRequests(e.target.value)}
-                  placeholder="Ej: Estaremos ingresando con camioneta en la cochera, llegaremos con un niño, etc."
-                  className="w-full px-4 py-2.5 bg-white border border-slate-300 rounded-xl text-slate-900 text-sm focus:ring-2 focus:ring-[#4D7080] focus:outline-none"
-                ></textarea>
-              </div>
-
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-4 border-t border-slate-200">
-                <button
-                  type="button"
-                  onClick={() => setStep(1)}
-                  className="w-full sm:w-auto px-5 py-2.5 text-slate-600 hover:text-slate-900 text-sm font-semibold"
-                >
-                  Volver a cotización
-                </button>
-
-                <button
-                  type="submit"
-                  className="w-full sm:w-auto px-8 py-3.5 bg-emerald-500 hover:bg-emerald-600 text-white font-bold rounded-xl shadow-lg transition-all flex items-center justify-center gap-2 text-sm"
-                >
-                  <FileCheck className="w-5 h-5" />
-                  <span>Generar Solicitud de Reserva</span>
-                </button>
               </div>
             </div>
-          </form>
+
+            {/* Action Buttons: CONFIRMAR SOLICITUD DE RESERVA o ABANDONAR RESERVA */}
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-4 border-t border-slate-200">
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={handleAbandonReservation}
+                className="w-full sm:w-auto px-6 py-3.5 bg-white hover:bg-rose-50 text-rose-700 hover:text-rose-800 border border-rose-300 hover:border-rose-400 font-bold rounded-xl shadow-2xs transition-all flex items-center justify-center gap-2 text-sm cursor-pointer disabled:opacity-50"
+              >
+                <Ban className="w-4 h-4" />
+                <span>{isSubmitting ? 'Procesando...' : 'ABANDONAR RESERVA'}</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={handleConfirmReservation}
+                className="w-full sm:w-auto px-8 py-3.5 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-xl shadow-lg transition-all flex items-center justify-center gap-2 text-sm cursor-pointer disabled:opacity-50"
+              >
+                <FileCheck className="w-5 h-5" />
+                <span>{isSubmitting ? 'Registrando solicitud...' : 'CONFIRMAR SOLICITUD DE RESERVA'}</span>
+              </button>
+            </div>
+          </div>
         )}
 
         {/* STEP 3: Confirmación & Datos de Transferencia */}

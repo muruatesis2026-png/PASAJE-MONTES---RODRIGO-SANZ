@@ -199,11 +199,11 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
     promoBanner: DEFAULT_PROMO_BANNER,
   });
   const [isLoading, setIsLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<'reservas' | 'nueva' | 'calendario' | 'promos' | 'configuracion' | 'historial'>('calendario');
+  const [activeTab, setActiveTab] = useState<'reservas' | 'abandonadas' | 'nueva' | 'calendario' | 'promos' | 'configuracion' | 'historial'>('calendario');
 
   // Activity Audit Log state (permanent tracking in Firestore)
   const [activityLogs, setActivityLogs] = useState<ActivityLog[]>([]);
-  const [logFilter, setLogFilter] = useState<'all' | 'create' | 'update' | 'delete' | 'settings'>('all');
+  const [logFilter, setLogFilter] = useState<'all' | 'create' | 'abandoned' | 'update' | 'delete' | 'settings'>('all');
   const [logSearchQuery, setLogSearchQuery] = useState('');
 
   // Deletion modal state (fixes iframe window.confirm blocking bug)
@@ -260,6 +260,8 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
   const [statusFilter, setStatusFilter] = useState<'all' | 'pendiente_sena' | 'confirmada' | 'cancelada'>('all');
   const [departmentFilter, setDepartmentFilter] = useState<'all' | DepartmentId>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [abandonedDepartmentFilter, setAbandonedDepartmentFilter] = useState<'all' | DepartmentId>('all');
+  const [abandonedSearchQuery, setAbandonedSearchQuery] = useState('');
 
   // Notifications / copied state
   const [copiedLink, setCopiedLink] = useState(false);
@@ -536,7 +538,7 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
     setReactivatingReservationId(res.id);
     try {
       const otherActiveReservations = reservations.filter(
-        (r) => r.id !== res.id && r.status !== 'cancelada'
+        (r) => r.id !== res.id && r.status !== 'cancelada' && r.status !== 'abandonada'
       );
       const unavailableDates = getAllUnavailableDates(
         otherActiveReservations,
@@ -1002,11 +1004,11 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
       'Notas',
     ];
 
-    const rows = reservations.map((r) => [
+    const rows = databaseReservations.map((r) => [
       `"${r.code}"`,
       `"${r.guestName}"`,
       `"${r.guestPhone}"`,
-      `"${r.guestEmail}"`,
+      `"${r.guestEmail || ''}"`,
       `"${r.guestDni || ''}"`,
       `"${r.guestOrigin || ''}"`,
       `"${r.stayReason || ''}"`,
@@ -1057,13 +1059,17 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
   // Find if a date is booked by an active reservation
   const getBookingForDate = (dateStr: string): Reservation | undefined => {
     return reservations.find((r) => {
-      if (r.status === 'cancelada') return false;
+      if (r.status === 'cancelada' || r.status === 'abandonada') return false;
       return dateStr >= r.checkIn && dateStr < r.checkOut;
     });
   };
 
-  // Filtered reservations
-  const filteredReservations = reservations
+  // Database reservations (excluye abandonadas, que van en su propia pestaña)
+  const databaseReservations = reservations.filter((r) => r.status !== 'abandonada');
+  const abandonedList = reservations.filter((r) => r.status === 'abandonada');
+
+  // Filtered reservations (Base de Datos)
+  const filteredReservations = databaseReservations
     .filter((r) => (statusFilter === 'all' ? true : r.status === statusFilter))
     .filter((r) => (departmentFilter === 'all' ? true : r.department === departmentFilter))
     .filter((r) => {
@@ -1072,8 +1078,29 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
       return (
         r.code.toLowerCase().includes(q) ||
         r.guestName.toLowerCase().includes(q) ||
-        r.guestEmail.toLowerCase().includes(q) ||
+        (r.guestEmail || '').toLowerCase().includes(q) ||
         r.guestPhone.toLowerCase().includes(q) ||
+        (r.guestDni || '').toLowerCase().includes(q) ||
+        (r.guestOrigin || '').toLowerCase().includes(q) ||
+        (r.departmentLabel || '').toLowerCase().includes(q) ||
+        (r.department || '').toLowerCase().includes(q)
+      );
+    });
+
+  // Filtered abandoned reservations (Pestaña Reservas Abandonadas)
+  const filteredAbandonedReservations = abandonedList
+    .filter((r) => (abandonedDepartmentFilter === 'all' ? true : r.department === abandonedDepartmentFilter))
+    .filter((r) => {
+      if (!abandonedSearchQuery) return true;
+      const q = abandonedSearchQuery.toLowerCase();
+      return (
+        r.code.toLowerCase().includes(q) ||
+        r.guestName.toLowerCase().includes(q) ||
+        (r.guestEmail || '').toLowerCase().includes(q) ||
+        r.guestPhone.toLowerCase().includes(q) ||
+        (r.guestDni || '').toLowerCase().includes(q) ||
+        (r.guestOrigin || '').toLowerCase().includes(q) ||
+        (r.stayReason || '').toLowerCase().includes(q) ||
         (r.departmentLabel || '').toLowerCase().includes(q) ||
         (r.department || '').toLowerCase().includes(q)
       );
@@ -1084,6 +1111,7 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
     .filter((log) => {
       if (logFilter === 'all') return true;
       if (logFilter === 'create') return log.action === 'creacion_reserva';
+      if (logFilter === 'abandoned') return log.action === 'reserva_abandonada';
       if (logFilter === 'update') return log.action === 'modificacion_estado';
       if (logFilter === 'delete') return log.action === 'eliminacion_reserva';
       if (logFilter === 'settings') {
@@ -1143,11 +1171,16 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
     showTemporaryNotice('Historial de cambios exportado en CSV.');
   };
 
-  // Host Financial Metrics & Facturación
-  const totalReservations = reservations.length;
-  const confirmedList = reservations.filter((r) => r.status === 'confirmada');
-  const pendingList = reservations.filter((r) => r.status === 'pendiente_sena');
-  const cancelledList = reservations.filter((r) => r.status === 'cancelada');
+  // Host Financial Metrics & Facturación (sobre Base de Datos activa/histórica)
+  const totalReservations = databaseReservations.length;
+  const confirmedList = databaseReservations.filter((r) => r.status === 'confirmada');
+  const pendingList = databaseReservations.filter((r) => r.status === 'pendiente_sena');
+  const cancelledList = databaseReservations.filter((r) => r.status === 'cancelada');
+
+  // Métricas de Reservas Abandonadas
+  const totalAbandonedAmount = abandonedList.reduce((acc, curr) => acc + curr.totalPrice, 0);
+  const abandonedDpto1Count = abandonedList.filter((r) => r.department === 'dpto1').length;
+  const abandonedDpto2Count = abandonedList.filter((r) => r.department === 'dpto2').length;
 
   // Monto Total Facturado (Reservas Confirmadas)
   const totalBilledAmount = confirmedList.reduce((acc, curr) => acc + curr.totalPrice, 0);
@@ -1165,19 +1198,19 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
   const avgStayPrice = confirmedList.length > 0 ? Math.round(totalIncomeExpected / confirmedList.length) : 0;
 
   // Capacity breakdown (guestsCount: 1, 2, 3, 4) & department breakdown
-  const count1Guest = reservations.filter((r) => r.guestsCount === 1).length;
-  const count2Guests = reservations.filter((r) => r.guestsCount === 2).length;
-  const count3Guests = reservations.filter((r) => r.guestsCount === 3).length;
-  const count4Guests = reservations.filter((r) => r.guestsCount >= 4).length;
+  const count1Guest = databaseReservations.filter((r) => r.guestsCount === 1).length;
+  const count2Guests = databaseReservations.filter((r) => r.guestsCount === 2).length;
+  const count3Guests = databaseReservations.filter((r) => r.guestsCount === 3).length;
+  const count4Guests = databaseReservations.filter((r) => r.guestsCount >= 4).length;
 
-  const countDpto1 = reservations.filter((r) => r.department === 'dpto1').length;
-  const countDpto2 = reservations.filter((r) => r.department === 'dpto2').length;
-  const countDptoLegacy = reservations.filter((r) => !r.department).length;
+  const countDpto1 = databaseReservations.filter((r) => r.department === 'dpto1').length;
+  const countDpto2 = databaseReservations.filter((r) => r.department === 'dpto2').length;
+  const countDptoLegacy = databaseReservations.filter((r) => !r.department).length;
 
   // Monthly revenue stats for Bar Chart
   const monthlyStats = React.useMemo(() => {
     const monthsMap: Record<string, { label: string; yearMonth: string; revenue: number; nights: number; count: number }> = {};
-    reservations.forEach((r) => {
+    databaseReservations.forEach((r) => {
       if (r.checkIn) {
         const ym = r.checkIn.slice(0, 7); // "YYYY-MM"
         const [y, m] = ym.split('-');
@@ -1186,7 +1219,7 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
         if (!monthsMap[ym]) {
           monthsMap[ym] = { label: monthLabel.toUpperCase(), yearMonth: ym, revenue: 0, nights: 0, count: 0 };
         }
-        if (r.status !== 'cancelada') {
+        if (r.status !== 'cancelada' && r.status !== 'abandonada') {
           monthsMap[ym].revenue += r.totalPrice;
           monthsMap[ym].nights += r.nights;
           monthsMap[ym].count += 1;
@@ -1201,6 +1234,7 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
 
   // Activity breakdown counts for Activity Chart
   const countCreateLogs = activityLogs.filter((l) => l.action === 'creacion_reserva').length;
+  const countAbandonedLogs = activityLogs.filter((l) => l.action === 'reserva_abandonada').length;
   const countUpdateLogs = activityLogs.filter((l) => l.action === 'modificacion_estado').length;
   const countDeleteLogs = activityLogs.filter((l) => l.action === 'eliminacion_reserva').length;
   const countSettingsLogs = activityLogs.filter(
@@ -1503,7 +1537,19 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
               }`}
             >
               <Users className="w-4 h-4" />
-              <span>Base de Datos ({reservations.length})</span>
+              <span>Base de Datos ({databaseReservations.length})</span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab('abandonadas')}
+              className={`px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all flex items-center gap-2 ${
+                activeTab === 'abandonadas'
+                  ? 'bg-rose-600 text-white shadow-sm'
+                  : 'bg-white text-rose-700 hover:bg-rose-50 border border-rose-200'
+              }`}
+            >
+              <XCircle className="w-4 h-4" />
+              <span>Reservas Abandonadas ({abandonedList.length})</span>
             </button>
 
             <button
@@ -1816,7 +1862,7 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
                         : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                     }`}
                   >
-                    Todas ({reservations.length})
+                    Todas ({databaseReservations.length})
                   </button>
                   <button
                     onClick={() => setStatusFilter('confirmada')}
@@ -1877,7 +1923,7 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
                       : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                   }`}
                 >
-                  Todos ({reservations.length})
+                  Todos ({databaseReservations.length})
                 </button>
                 <button
                   type="button"
@@ -2036,7 +2082,7 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
                         </span>
                         <span className="flex items-center gap-1">
                           <Mail className="w-3.5 h-3.5 text-slate-400" />
-                          {res.guestEmail}
+                          {res.guestEmail || 'Sin correo'}
                         </span>
                       </div>
 
@@ -2135,6 +2181,240 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
                         >
                           <Phone className="w-3.5 h-3.5" />
                           <span>WhatsApp</span>
+                        </a>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* TAB 2B: RESERVAS ABANDONADAS */}
+        {activeTab === 'abandonadas' && (
+          <div className="bg-white rounded-3xl p-6 shadow-sm border border-rose-200/80 space-y-6">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 pb-4">
+              <div>
+                <span className="text-[10px] font-black uppercase tracking-wider text-rose-700 bg-rose-50 px-2.5 py-0.5 rounded-md border border-rose-200 inline-block">
+                  Seguimiento Comercial
+                </span>
+                <h3 className="text-xl font-extrabold text-slate-900 mt-1 flex items-center gap-2">
+                  <XCircle className="w-5 h-5 text-rose-600" />
+                  <span>Reservas Abandonadas en Cotización ({abandonedList.length})</span>
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5 max-w-2xl">
+                  Aquí impactan todas las consultas donde el huésped completó sus datos en el Paso 1, vio la cotización en el Paso 2 y presionó <strong>&quot;ABANDONAR RESERVA&quot;</strong>. Las fechas quedan libres y se notifica por email a <strong>rodrigosanz9@gmail.com</strong>.
+                </p>
+              </div>
+            </div>
+
+            {/* Summary KPIs */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+              <div className="p-3.5 rounded-2xl bg-rose-50/60 border border-rose-200">
+                <span className="text-[10px] font-bold uppercase text-rose-700 block">Total Abandonadas</span>
+                <span className="text-2xl font-black text-rose-900">{abandonedList.length}</span>
+              </div>
+              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
+                <span className="text-[10px] font-bold uppercase text-slate-500 block">Cotizado No Concretado</span>
+                <span className="text-xl font-black text-slate-900">{formatCurrency(totalAbandonedAmount)}</span>
+              </div>
+              <div className="p-3.5 rounded-2xl bg-sky-50/70 border border-sky-200">
+                <span className="text-[10px] font-bold uppercase text-sky-700 block">DPTO 1 (Máx. 3)</span>
+                <span className="text-2xl font-black text-sky-900">{abandonedDpto1Count}</span>
+              </div>
+              <div className="p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-200">
+                <span className="text-[10px] font-bold uppercase text-emerald-700 block">DPTO 2 (Máx. 4)</span>
+                <span className="text-2xl font-black text-emerald-900">{abandonedDpto2Count}</span>
+              </div>
+            </div>
+
+            {/* Filters & Search */}
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-1">
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1 mr-1">
+                  <Building2 className="w-3.5 h-3.5 text-[#4D7080]" />
+                  <span>Unidad:</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setAbandonedDepartmentFilter('all')}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                    abandonedDepartmentFilter === 'all'
+                      ? 'bg-[#4D7080] text-white'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  }`}
+                >
+                  Todos ({abandonedList.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAbandonedDepartmentFilter('dpto1')}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                    abandonedDepartmentFilter === 'dpto1'
+                      ? 'bg-[#4D7080] text-white'
+                      : 'bg-sky-50 text-sky-800 hover:bg-sky-100 border border-sky-200/70'
+                  }`}
+                >
+                  DPTO 1 · Máx. 3 pers. ({abandonedDpto1Count})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAbandonedDepartmentFilter('dpto2')}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                    abandonedDepartmentFilter === 'dpto2'
+                      ? 'bg-[#4D7080] text-white'
+                      : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100 border border-emerald-200/70'
+                  }`}
+                >
+                  DPTO 2 · Máx. 4 pers. ({abandonedDpto2Count})
+                </button>
+              </div>
+
+              <div className="relative w-full sm:w-72">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                <input
+                  type="text"
+                  placeholder="Buscar por código, nombre, DNI, motivo..."
+                  value={abandonedSearchQuery}
+                  onChange={(e) => setAbandonedSearchQuery(e.target.value)}
+                  className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#4D7080]"
+                />
+              </div>
+            </div>
+
+            {filteredAbandonedReservations.length === 0 ? (
+              <div className="p-12 text-center text-slate-400 text-sm bg-slate-50 rounded-2xl border border-slate-200/70">
+                No hay reservas abandonadas registradas con los filtros actuales.
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {filteredAbandonedReservations.map((res) => (
+                  <div
+                    key={res.id}
+                    className="p-5 rounded-2xl border border-rose-200/80 bg-rose-50/30 hover:bg-rose-50/60 transition-colors space-y-4 shadow-2xs"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-rose-200/60 pb-3">
+                      <div className="flex items-center gap-3 flex-wrap">
+                        <span className="font-mono font-black text-sm bg-rose-700 text-white px-2.5 py-1 rounded-lg">
+                          {res.code}
+                        </span>
+                        {res.department && (
+                          <span
+                            className={`text-[11px] font-extrabold px-2.5 py-1 rounded-lg border ${
+                              res.department === 'dpto2'
+                                ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                : 'bg-sky-50 text-sky-800 border-sky-200'
+                            }`}
+                          >
+                            {res.department === 'dpto2' ? 'DPTO 2' : 'DPTO 1'}
+                          </span>
+                        )}
+                        <div>
+                          <h4 className="text-base font-bold text-slate-900">{res.guestName}</h4>
+                          <span className="text-xs text-slate-500">
+                            {res.guestOrigin || 'Origen no especificado'} · DNI: {res.guestDni || 'N/A'}
+                            {res.stayReason ? ` · Motivo: ${res.stayReason}` : ''}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold px-3 py-1 rounded-full bg-rose-100 text-rose-800 border border-rose-300">
+                          ✕ Abandonada · Fechas Libres
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setReservationToDelete(res)}
+                          className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
+                          title="Eliminar registro de la base de datos"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                      <div>
+                        <span className="text-slate-400 block text-[10px]">Fechas Consultadas</span>
+                        <span className="font-bold text-slate-800">
+                          {res.checkIn} al {res.checkOut}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block text-[10px]">Departamento & Huéspedes</span>
+                        <span className="font-bold text-slate-800">
+                          {res.nights} noches · {res.guestsCount} pers.
+                        </span>
+                        {res.departmentLabel && (
+                          <span className="block text-[11px] font-semibold text-[#4D7080] mt-0.5">
+                            {res.departmentLabel}
+                          </span>
+                        )}
+                        {res.adultsCount !== undefined && (
+                          <span className="block text-[10px] text-slate-500 mt-0.5">
+                            {res.adultsCount} May.
+                            {res.minorsCount ? ` · ${res.minorsCount} Men. (3-17)` : ''}
+                            {res.infantsCount ? ` · ${res.infantsCount} Niñ. (0-2)` : ''}
+                          </span>
+                        )}
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block text-[10px]">Total Cotizado / Seña (50%)</span>
+                        <span className="font-bold text-slate-800">
+                          {formatCurrency(res.totalPrice)}{' '}
+                          <span className="text-slate-500">({formatCurrency(res.depositAmount)})</span>
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block text-[10px]">Fecha de Abandono</span>
+                        <span className="font-bold text-slate-700">
+                          {formatLogDate(res.abandonedAt || res.createdAt)}
+                        </span>
+                      </div>
+                    </div>
+
+                    {res.specialRequests && (
+                      <div className="p-2.5 rounded-lg bg-white border border-slate-200 text-xs text-slate-600">
+                        <span className="font-bold text-slate-700">Notas / Peticiones: </span>
+                        {res.specialRequests}
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-rose-200/60 text-xs">
+                      <div className="flex items-center gap-4 text-slate-600">
+                        <span className="flex items-center gap-1">
+                          <Phone className="w-3.5 h-3.5 text-slate-400" />
+                          {res.guestPhone}
+                        </span>
+                        <span className="flex items-center gap-1">
+                          <Mail className="w-3.5 h-3.5 text-slate-400" />
+                          {res.guestEmail || 'Sin correo'}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={reactivatingReservationId === res.id}
+                          onClick={() => handleReactivateReservation(res, 'pendiente_sena')}
+                          className="px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 font-bold rounded-lg transition-colors flex items-center gap-1.5 shadow-2xs cursor-pointer disabled:opacity-50"
+                          title="Recuperar esta solicitud a la Base de Datos como Pendiente de Seña"
+                        >
+                          <Clock className="w-3.5 h-3.5" />
+                          <span>Recuperar a Base de Datos</span>
+                        </button>
+
+                        <a
+                          href={`https://wa.me/${res.guestPhone.replace(/\D/g, '')}?text=${encodeURIComponent(
+                            `Hola ${res.guestName}! Soy Rodrigo de Pasaje Montes (Cruz del Eje). Vi que estuviste cotizando para el ${res.checkIn} al ${res.checkOut} en ${res.department === 'dpto2' ? 'DPTO 2' : 'DPTO 1'} (código ${res.code}). ¿Te puedo ayudar con alguna consulta?`
+                          )}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-3 py-1.5 bg-emerald-500 hover:bg-emerald-600 text-white font-bold rounded-lg transition-colors flex items-center gap-1.5 shadow-2xs"
+                        >
+                          <Phone className="w-3.5 h-3.5" />
+                          <span>Contactar por WhatsApp</span>
                         </a>
                       </div>
                     </div>
@@ -4070,13 +4350,18 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
                           title={`Modificaciones: ${countUpdateLogs}`}
                         />
                         <div
+                          style={{ width: `${(countAbandonedLogs / Math.max(activityLogs.length, 1)) * 100}%` }}
+                          className="h-full bg-rose-500"
+                          title={`Abandonadas: ${countAbandonedLogs}`}
+                        />
+                        <div
                           style={{ width: `${(countSettingsLogs / Math.max(activityLogs.length, 1)) * 100}%` }}
                           className="h-full bg-amber-500"
                           title={`Tarifas / Ajustes: ${countSettingsLogs}`}
                         />
                         <div
                           style={{ width: `${(countDeleteLogs / Math.max(activityLogs.length, 1)) * 100}%` }}
-                          className="h-full bg-red-500"
+                          className="h-full bg-red-600"
                           title={`Eliminaciones: ${countDeleteLogs}`}
                         />
                       </div>
@@ -4088,6 +4373,10 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
                           <span>Nuevas Reservas: <strong>{countCreateLogs}</strong></span>
                         </div>
                         <div className="flex items-center gap-1.5 font-medium text-slate-700">
+                          <span className="w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0" />
+                          <span>Abandonadas: <strong>{countAbandonedLogs}</strong></span>
+                        </div>
+                        <div className="flex items-center gap-1.5 font-medium text-slate-700">
                           <span className="w-2.5 h-2.5 rounded-full bg-sky-500 shrink-0" />
                           <span>Modificaciones: <strong>{countUpdateLogs}</strong></span>
                         </div>
@@ -4096,7 +4385,7 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
                           <span>Ajustes / Precios: <strong>{countSettingsLogs}</strong></span>
                         </div>
                         <div className="flex items-center gap-1.5 font-medium text-slate-700">
-                          <span className="w-2.5 h-2.5 rounded-full bg-red-500 shrink-0" />
+                          <span className="w-2.5 h-2.5 rounded-full bg-red-600 shrink-0" />
                           <span>Eliminaciones: <strong>{countDeleteLogs}</strong></span>
                         </div>
                       </div>
@@ -4186,6 +4475,19 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
 
                   <button
                     type="button"
+                    onClick={() => setLogFilter('abandoned')}
+                    className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer flex items-center gap-1 ${
+                      logFilter === 'abandoned'
+                        ? 'bg-rose-600 text-white shadow-xs'
+                        : 'bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200'
+                    }`}
+                  >
+                    <XCircle className="w-3 h-3" />
+                    <span>Abandonadas ({countAbandonedLogs})</span>
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={() => setLogFilter('update')}
                     className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer flex items-center gap-1 ${
                       logFilter === 'update'
@@ -4239,6 +4541,7 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
               <div className="space-y-3">
                 {filteredActivityLogs.map((log) => {
                   const isDelete = log.action === 'eliminacion_reserva' || log.type === 'danger';
+                  const isAbandoned = log.action === 'reserva_abandonada';
                   const isCreate = log.action === 'creacion_reserva' || log.type === 'success';
                   const isUpdate = log.action === 'modificacion_estado';
                   const isSettings =
@@ -4259,6 +4562,12 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
                     badgeLabel = 'REGISTRO ELIMINADO';
                     iconBg = 'bg-red-100 text-red-600';
                     IconComponent = Trash2;
+                  } else if (isAbandoned) {
+                    badgeBorder = 'border-rose-200 bg-rose-50/40 hover:bg-rose-50';
+                    badgeText = 'text-rose-800 bg-rose-100 border-rose-200';
+                    badgeLabel = 'RESERVA ABANDONADA';
+                    iconBg = 'bg-rose-100 text-rose-600';
+                    IconComponent = XCircle;
                   } else if (isCreate) {
                     badgeBorder = 'border-emerald-200 bg-emerald-50/30 hover:bg-emerald-50';
                     badgeText = 'text-emerald-800 bg-emerald-100 border-emerald-200';
@@ -4494,7 +4803,7 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-bold flex items-center gap-1.5">
                   <Mail className="w-4 h-4 text-emerald-700" />
-                  Email del Huésped: {emailModalReservation.guestEmail}
+                  Email del Huésped: {emailModalReservation.guestEmail || 'No informado por el huésped'}
                 </span>
                 <span className="bg-emerald-200/70 text-emerald-900 text-[10px] font-black px-2 py-0.5 rounded">
                   Seña Recibida: {formatCurrency(emailModalReservation.depositAmount)}
@@ -4525,15 +4834,21 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
             <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2.5">
               <div className="flex flex-wrap items-center gap-2">
                 {/* Open in Mail Client */}
-                <a
-                  href={generateDepositConfirmationMessage(emailModalReservation).mailtoUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Mail className="w-4 h-4" />
-                  <span>Enviar por Correo (Gmail / Outlook)</span>
-                </a>
+                {emailModalReservation.guestEmail ? (
+                  <a
+                    href={generateDepositConfirmationMessage(emailModalReservation).mailtoUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Mail className="w-4 h-4" />
+                    <span>Enviar por Correo (Gmail / Outlook)</span>
+                  </a>
+                ) : (
+                  <span className="px-3 py-2 bg-slate-100 text-slate-500 font-semibold text-xs rounded-xl">
+                    Sin email registrado (usá WhatsApp)
+                  </span>
+                )}
 
                 {/* Copy Message */}
                 <button

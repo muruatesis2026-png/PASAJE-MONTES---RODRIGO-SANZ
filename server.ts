@@ -218,7 +218,7 @@ function writeSettings(data: any) {
 function calculateOccupiedDatesFromReservations(reservations: any[]): string[] {
   const dates = new Set<string>();
   for (const res of reservations) {
-    if (!res || res.status === 'cancelada') continue;
+    if (!res || res.status === 'cancelada' || res.status === 'abandonada') continue;
     if (!res.checkIn || !res.checkOut) continue;
     const parts1 = String(res.checkIn).trim().split('-');
     const parts2 = String(res.checkOut).trim().split('-');
@@ -348,6 +348,30 @@ app.post('/api/send-confirmation-email', (req, res) => {
   } catch (err: any) {
     console.error('Error in send-confirmation-email:', err);
     res.status(500).json({ error: 'Error interno al procesar el email de confirmación' });
+  }
+});
+
+// Host movement notification endpoint (new booking or abandoned booking -> rodrigosanz9@gmail.com)
+app.post('/api/notify-host', (req, res) => {
+  try {
+    const { reservation, eventType, targetEmail } = req.body || {};
+    if (!reservation) {
+      return res.status(400).json({ error: 'Faltan datos de la reserva' });
+    }
+    const label = eventType === 'reserva_abandonada' ? 'RESERVA ABANDONADA' : 'NUEVA SOLICITUD DE RESERVA';
+    console.log(
+      `[NOTIFICACIÓN ANFITRIÓN -> ${targetEmail || 'rodrigosanz9@gmail.com'}] ${label} | Código: ${reservation.code} | Depto: ${reservation.departmentLabel || reservation.department || 'N/A'} | Huésped: ${reservation.guestName} | Fechas: ${reservation.checkIn} al ${reservation.checkOut}`
+    );
+    res.json({
+      success: true,
+      targetEmail: targetEmail || 'rodrigosanz9@gmail.com',
+      eventType,
+      code: reservation.code,
+      timestamp: new Date().toISOString(),
+    });
+  } catch (err: any) {
+    console.error('Error in notify-host:', err);
+    res.status(500).json({ error: 'Error interno al registrar notificación al anfitrión' });
   }
 });
 

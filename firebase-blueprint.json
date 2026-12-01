@@ -35,9 +35,10 @@
         "balanceDue": { "type": "number" },
         "status": {
           "type": "string",
-          "enum": ["pendiente_sena", "confirmada", "cancelada"]
+          "enum": ["pendiente_sena", "confirmada", "completada", "cancelada", "abandonada"]
         },
-        "createdAt": { "type": "string" }
+        "createdAt": { "type": "string" },
+        "abandonedAt": { "type": "string" }
       },
       "required": ["code", "guestName", "checkIn", "checkOut", "status"]
     },

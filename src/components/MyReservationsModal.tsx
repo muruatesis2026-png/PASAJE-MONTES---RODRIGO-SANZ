@@ -39,11 +39,12 @@ export const MyReservationsModal: React.FC<MyReservationsModalProps> = ({
   if (!isOpen) return null;
 
   const foundReservations = reservations.filter((r) => {
+    if (r.status === 'abandonada') return false;
     const term = searchTerm.trim().toLowerCase();
     if (!term) return false;
     return (
       r.code.toLowerCase().includes(term) ||
-      r.guestEmail.toLowerCase().includes(term) ||
+      (r.guestEmail || '').toLowerCase().includes(term) ||
       r.guestPhone.toLowerCase().includes(term) ||
       r.guestName.toLowerCase().includes(term)
     );

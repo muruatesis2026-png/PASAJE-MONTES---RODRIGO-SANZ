@@ -251,16 +251,19 @@ export const api = {
           ? ` (${finalRes.adultsCount} May.${finalRes.minorsCount ? `, ${finalRes.minorsCount} Men. 3-17` : ''}${finalRes.infantsCount ? `, ${finalRes.infantsCount} Niñ. 0-2` : ''})`
           : '';
 
+      const isAbandoned = finalRes.status === 'abandonada';
       await this.logActivity({
         id: `log-${Date.now()}`,
-        action: 'creacion_reserva',
-        title: `Nueva solicitud de reserva creada (${finalRes.code})`,
-        details: `${deptLog}Huésped: ${finalRes.guestName} (${finalRes.guestsCount} pers.${breakdownLog}) | Fechas: ${finalRes.checkIn} al ${finalRes.checkOut} (${finalRes.nights} noches) | Total: $${finalRes.totalPrice.toLocaleString('es-AR')}`,
+        action: isAbandoned ? 'reserva_abandonada' : 'creacion_reserva',
+        title: isAbandoned
+          ? `Reserva abandonada en Paso 2 (${finalRes.code})`
+          : `Nueva solicitud de reserva creada (${finalRes.code})`,
+        details: `${deptLog}Huésped: ${finalRes.guestName} (${finalRes.guestsCount} pers.${breakdownLog}) | Fechas: ${finalRes.checkIn} al ${finalRes.checkOut} (${finalRes.nights} noches) | Total cotizado: $${finalRes.totalPrice.toLocaleString('es-AR')}`,
         performedBy: finalRes.specialRequests?.includes('Manualmente por Rodrigo')
           ? 'Rodrigo Sanz (Admin)'
           : 'Huésped en Línea',
         timestamp: new Date().toISOString(),
-        type: 'success',
+        type: isAbandoned ? 'warning' : 'success',
       });
     } catch (err) {
       console.error('Error al guardar reserva en Firestore:', err);
@@ -658,6 +661,79 @@ export const api = {
       console.warn('Error sending confirmation email via backend proxy:', err);
     }
     return { success: true, message: 'Comprobante y mensaje listos' };
+  },
+
+  async notifyHostMovement(
+    reservation: Reservation,
+    eventType: 'nueva_reserva' | 'reserva_abandonada'
+  ): Promise<void> {
+    const targetEmail = 'rodrigosanz9@gmail.com';
+    const isAbandoned = eventType === 'reserva_abandonada';
+    const deptText =
+      reservation.departmentLabel ||
+      (reservation.department === 'dpto2'
+        ? 'DPTO 2 (4 personas máximo)'
+        : reservation.department === 'dpto1'
+        ? 'DPTO 1 (3 personas máximo)'
+        : 'Departamento sin asignar');
+    const breakdownText =
+      reservation.adultsCount !== undefined
+        ? `${reservation.guestsCount} pers. (${reservation.adultsCount} Mayores${
+            reservation.minorsCount ? `, ${reservation.minorsCount} Menores 3-17` : ''
+          }${reservation.infantsCount ? `, ${reservation.infantsCount} Niños 0-2` : ''})`
+        : `${reservation.guestsCount} pers.`;
+
+    const formatArs = (n: number) => `$${Number(n || 0).toLocaleString('es-AR')}`;
+
+    const subject = isAbandoned
+      ? `🟡 Reserva Abandonada (${reservation.code}) - ${reservation.department === 'dpto2' ? 'DPTO 2' : 'DPTO 1'} | Pasaje Montes`
+      : `🟢 Nueva Solicitud de Reserva (${reservation.code}) - ${reservation.department === 'dpto2' ? 'DPTO 2' : 'DPTO 1'} | Pasaje Montes`;
+
+    const payload = {
+      _subject: subject,
+      _template: 'table',
+      _captcha: 'false',
+      Evento: isAbandoned ? 'ABANDONO DE RESERVA (en Paso 2)' : 'CONFIRMACIÓN DE SOLICITUD DE RESERVA',
+      Codigo: reservation.code,
+      Departamento: deptText,
+      Huesped: reservation.guestName,
+      Telefono_WhatsApp: reservation.guestPhone,
+      Email_Huesped: reservation.guestEmail || 'No informado',
+      DNI_Pasaporte: reservation.guestDni || 'No informado',
+      Ciudad_Origen: reservation.guestOrigin || 'No informada',
+      Motivo_Estadia: reservation.stayReason || 'No informado',
+      Fecha_Ingreso: reservation.checkIn,
+      Fecha_Salida: reservation.checkOut,
+      Noches: String(reservation.nights),
+      Huespedes: breakdownText,
+      Horario_Llegada: reservation.estimatedArrival,
+      Total_Cotizado: formatArs(reservation.totalPrice),
+      Sena_50: formatArs(reservation.depositAmount),
+      Saldo_Ingreso: formatArs(reservation.balanceDue),
+      Cupon: reservation.couponCode || 'Sin cupón',
+      Peticiones_Notas: reservation.specialRequests || 'Ninguna',
+      Fecha_Hora_Movimiento: new Date().toLocaleString('es-AR'),
+    };
+
+    // Dispara en paralelo al servicio de email (funciona directo desde GitHub Pages) y al backend local si existe
+    await Promise.allSettled([
+      fetch(`https://formsubmit.co/ajax/${targetEmail}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify(payload),
+      }),
+      fetch('/api/notify-host', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Cache-Control': 'no-cache',
+        },
+        body: JSON.stringify({ reservation, eventType, targetEmail }),
+      }),
+    ]);
   },
 
   async checkHealth(): Promise<boolean> {
