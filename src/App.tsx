@@ -168,8 +168,17 @@ export default function App() {
     }
   };
 
-  // Gallery photo selection for instant lightbox opening
+  // Gallery photo selection & department filter sync
   const [selectedGalleryPhotoId, setSelectedGalleryPhotoId] = useState<string | null>(null);
+  const [activeGalleryDept, setActiveGalleryDept] = useState<'all' | DepartmentId>('all');
+
+  const handleViewDepartmentPhotos = (deptId: DepartmentId) => {
+    setActiveGalleryDept(deptId);
+    const galleryEl = document.getElementById('galeria');
+    if (galleryEl) {
+      galleryEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
 
   // Modals for public users
   const [isBrochureOpen, setIsBrochureOpen] = useState(false);
@@ -252,12 +261,17 @@ export default function App() {
           onUpdateGuests={handleUpdateGuestsBreakdown}
           onSearchClick={scrollToBooking}
           onOpenBrochure={() => setIsBrochureOpen(true)}
+          onViewDepartmentPhotos={handleViewDepartmentPhotos}
           unavailableDates={unavailableDates}
         />
 
-        {/* The Apartment Overview & Integrated Photo Gallery */}
+        {/* The Apartments Overview & Integrated Photo Gallery */}
         <ApartmentOverview
           onOpenBooking={scrollToBooking}
+          selectedDepartment={selectedDepartment}
+          onSelectDepartment={handleDepartmentChange}
+          activeGalleryDept={activeGalleryDept}
+          onChangeGalleryDept={setActiveGalleryDept}
           selectedPhotoId={selectedGalleryPhotoId}
           onCloseSelectedPhoto={() => setSelectedGalleryPhotoId(null)}
         />

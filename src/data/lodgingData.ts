@@ -1,4 +1,4 @@
-import { Amenity, BankDetails, DepartmentOption, GalleryPhoto, Reservation } from '../types';
+import { Amenity, BankDetails, DepartmentId, DepartmentOption, GalleryPhoto, Reservation } from '../types';
 
 export const DEPARTMENTS: DepartmentOption[] = [
   {
@@ -193,78 +193,254 @@ export const AMENITIES: Amenity[] = [
   },
 ];
 
+export interface DepartmentShowcaseItem {
+  id: DepartmentId;
+  name: string;
+  subtitle: string;
+  maxGuests: number;
+  summary: string;
+  highlights: string[];
+  coverPhoto: string;
+  previewPhotos: { src: string; label: string }[];
+}
+
+export const DEPARTMENT_SHOWCASE: DepartmentShowcaseItem[] = [
+  {
+    id: 'dpto1',
+    name: 'DPTO 1',
+    subtitle: 'Hasta 3 personas máximo',
+    maxGuests: 3,
+    summary:
+      'Unidad luminosa de 2 ambientes en planta baja con dormitorio amplio, estar-comedor con escritorio, cocina equipada, baño completo, patio interno y cochera cubierta.',
+    highlights: [
+      'Capacidad máxima: 3 personas',
+      'Estar comedor & escritorio funcional',
+      'Cocina equipada + infusiones',
+      'Cochera cubierta & patio privado',
+    ],
+    coverPhoto: '/photos/exterior_main_clean.jpg',
+    previewPhotos: [
+      { src: '/photos/bedroom_clean.jpg', label: 'Dormitorio' },
+      { src: '/photos/living_clean.jpg', label: 'Living & TV' },
+      { src: '/photos/kitchen_clean.jpg', label: 'Cocina' },
+    ],
+  },
+  {
+    id: 'dpto2',
+    name: 'DPTO 2',
+    subtitle: 'Hasta 4 personas máximo',
+    maxGuests: 4,
+    summary:
+      'Amplio departamento con dormitorio equipado (cama matrimonial + cama individual), sillón cama en el estar-comedor, cocina completa con horno, baño con mampara y cochera cubierta privada.',
+    highlights: [
+      'Capacidad máxima: 4 personas',
+      'Cama matrimonial + individual + sillón cama',
+      'Cocina con horno, campana y termotanque',
+      'Cochera privada con portón & patio interno',
+    ],
+    coverPhoto: '/assets/aistudio/Ingreso_y_cochera_7f638618.jpeg',
+    previewPhotos: [
+      { src: '/assets/aistudio/habitacionfoto2_a9156595.jpeg', label: 'Dormitorio' },
+      { src: '/assets/aistudio/cocina_comedor_a32628af.jpeg', label: 'Cocina & Estar' },
+      { src: '/assets/aistudio/ba_o_6b40ac71.jpeg', label: 'Baño Completo' },
+    ],
+  },
+];
+
 export const GALLERY_PHOTOS: GalleryPhoto[] = [
+  // DPTO 1 (Fotos existentes)
   {
     id: 'exterior-fachada',
     title: 'Fachada y Acceso Principal',
     description: 'Entrada moderna, cochera cubierta y portal de acceso en Benito Bracamonte 201.',
     category: 'exterior',
+    department: 'dpto1',
     imageUrl: '/photos/exterior_main_clean.jpg',
-    badge: 'Acceso Privado',
+    badge: 'DPTO 1',
   },
   {
     id: 'dormitorio-principal',
     title: 'Dormitorio Amplio y Acogedor',
-    description: 'Dormitorio amplio y confortable, equipado con blanquería completa (2 departamentos disponibles para hasta 4 personas).',
+    description: 'Dormitorio luminoso equipado con blanquería completa y climatización para hasta 3 huéspedes.',
     category: 'dormitorio',
+    department: 'dpto1',
     imageUrl: '/photos/bedroom_clean.jpg',
-    badge: 'Hasta 4 Personas',
+    badge: 'DPTO 1',
   },
   {
     id: 'living-comedor',
     title: 'Estar Comedor y Confort',
     description: 'Ambiente climatizado con mesa, sillas nórdicas, iluminación cálida y mueble con Smart TV.',
     category: 'living',
+    department: 'dpto1',
     imageUrl: '/photos/living_clean.jpg',
-    badge: '2 Ambientes Amplios',
+    badge: 'DPTO 1',
   },
   {
     id: 'cocina-equipada',
     title: 'Cocina Totalmente Equipada',
     description: 'Mesada completa con microondas, pava eléctrica, tostadora, frigobar y vajilla lista para usar.',
     category: 'cocina',
+    department: 'dpto1',
     imageUrl: '/photos/kitchen_clean.jpg',
-    badge: 'Equipada al 100%',
+    badge: 'DPTO 1',
   },
   {
     id: 'espacio-trabajo',
     title: 'Conectividad & Workspace',
     description: 'Zona de trabajo funcional y centro multimedia con Wi-Fi veloz para home office.',
     category: 'living',
+    department: 'dpto1',
     imageUrl: '/photos/workspace_clean.jpg',
-    badge: 'Wi-Fi Veloz',
+    badge: 'DPTO 1',
   },
   {
     id: 'bano-completo',
     title: 'Baño Completo con Amenities',
     description: 'Baño equipado con ducha de agua caliente continua a gas natural, jabón de cuerpo y shampoo.',
     category: 'bano',
+    department: 'dpto1',
     imageUrl: '/photos/bathroom_clean.jpg',
-    badge: 'Termotanque a Gas',
+    badge: 'DPTO 1',
   },
   {
     id: 'patio-interno',
     title: 'Patio Interno Luminoso',
     description: 'Sector descubierto privado que aporta aire fresco y luz natural a los ambientes.',
     category: 'bano',
+    department: 'dpto1',
     imageUrl: '/photos/patio_clean.jpg',
-    badge: 'Espacio al Aire Libre',
+    badge: 'DPTO 1',
   },
   {
     id: 'cochera-porton',
     title: 'Cochera Cubierta con Portón',
     description: 'Estacionamiento techado dentro del inmueble con portón corredizo para máxima seguridad.',
     category: 'exterior',
+    department: 'dpto1',
     imageUrl: '/photos/garage_clean.jpg',
-    badge: 'Cochera Techada',
+    badge: 'DPTO 1',
   },
+
+  // DPTO 2 (Nuevas fotos reales)
+  {
+    id: 'dpto2-cochera',
+    title: 'Ingreso y Cochera Cubierta Privada',
+    description: 'Cochera amplia y techada con acceso directo al departamento y portón de seguridad.',
+    category: 'exterior',
+    department: 'dpto2',
+    imageUrl: '/assets/aistudio/Ingreso_y_cochera_7f638618.jpeg',
+    badge: 'DPTO 2',
+  },
+  {
+    id: 'dpto2-ingreso',
+    title: 'Acceso Principal y Seguridad Externa',
+    description: 'Puerta de ingreso moderna bajo galería techada con iluminación exterior y cámara perimetral.',
+    category: 'exterior',
+    department: 'dpto2',
+    imageUrl: '/assets/aistudio/ingreso_3098ead4.jpeg',
+    badge: 'DPTO 2',
+  },
+  {
+    id: 'dpto2-dormitorio-completo',
+    title: 'Dormitorio Amplio (Cama Matrimonial + Individual)',
+    description: 'Habitación espaciosa con sommier matrimonial, cama individual adicional, mesas de luz y placard.',
+    category: 'dormitorio',
+    department: 'dpto2',
+    imageUrl: '/assets/aistudio/habitacionfoto2_a9156595.jpeg',
+    badge: 'DPTO 2',
+  },
+  {
+    id: 'dpto2-dormitorio-split',
+    title: 'Dormitorio Principal con Split Frío/Calor',
+    description: 'Sommier matrimonial con ropa de cama incluida, velador individual y aire acondicionado split.',
+    category: 'dormitorio',
+    department: 'dpto2',
+    imageUrl: '/assets/aistudio/habitacion_0448b108.jpeg',
+    badge: 'DPTO 2',
+  },
+  {
+    id: 'dpto2-sillon-cama-abierto',
+    title: 'Sillón Cama Desplegable (4ª Plaza)',
+    description: 'Práctico sillón cama abierto en el estar para alojar cómodamente hasta 4 huéspedes, junto a calefacción a gas.',
+    category: 'dormitorio',
+    department: 'dpto2',
+    imageUrl: '/assets/aistudio/sillon_cama_2_a40a4e79.jpeg',
+    badge: 'DPTO 2',
+  },
+  {
+    id: 'dpto2-cocina-comedor',
+    title: 'Cocina-Comedor Integrado & Smart TV',
+    description: 'Ambiente amplio y luminoso con mesa para 4 personas, Smart TV amurado y vista integral a la cocina.',
+    category: 'living',
+    department: 'dpto2',
+    imageUrl: '/assets/aistudio/cocina_comedor_a32628af.jpeg',
+    badge: 'DPTO 2',
+  },
+  {
+    id: 'dpto2-comedor',
+    title: 'Estar Comedor con Luz Natural',
+    description: 'Juego de comedor para 4 huéspedes, ventilador de techo con luz LED, cortinas y sillón de descanso.',
+    category: 'living',
+    department: 'dpto2',
+    imageUrl: '/assets/aistudio/comedor_b8f8092b.jpeg',
+    badge: 'DPTO 2',
+  },
+  {
+    id: 'dpto2-sillon-cama',
+    title: 'Sillón de Descanso en el Estar',
+    description: 'Sillón confortable en el área de living que se convierte en cama adicional cuando se necesita.',
+    category: 'living',
+    department: 'dpto2',
+    imageUrl: '/assets/aistudio/sillon_cama_bc04f905.jpeg',
+    badge: 'DPTO 2',
+  },
+  {
+    id: 'dpto2-cocina',
+    title: 'Cocina Completa con Horno y Termotanque',
+    description: 'Mesada de granito equipada con cocina a gas con horno, campana extractora, microondas, pava eléctrica y vajilla.',
+    category: 'cocina',
+    department: 'dpto2',
+    imageUrl: '/assets/aistudio/cocina_b4957869.jpeg',
+    badge: 'DPTO 2',
+  },
+  {
+    id: 'dpto2-bano',
+    title: 'Baño Moderno Completo con Mampara',
+    description: 'Vanitory con espejo, sanitarios completos, amenities de bienvenida y mampara divisoria de ducha.',
+    category: 'bano',
+    department: 'dpto2',
+    imageUrl: '/assets/aistudio/ba_o_6b40ac71.jpeg',
+    badge: 'DPTO 2',
+  },
+  {
+    id: 'dpto2-ducha',
+    title: 'Sector de Ducha con Agua Caliente Continua',
+    description: 'Ducha amplia revestida en porcelanato estilo mármol abastecida por termotanque a gas natural.',
+    category: 'bano',
+    department: 'dpto2',
+    imageUrl: '/assets/aistudio/ducha_ba_o_b1474ad1.jpeg',
+    badge: 'DPTO 2',
+  },
+  {
+    id: 'dpto2-patio',
+    title: 'Patio Interno Privado y Descubierto',
+    description: 'Patio propio con ventilación natural, rejas superiores de seguridad y soga para tender ropa.',
+    category: 'bano',
+    department: 'dpto2',
+    imageUrl: '/assets/aistudio/patio_interno_adef6fad.jpeg',
+    badge: 'DPTO 2',
+  },
+
+  // Entorno Compartido
   {
     id: 'dique-cruzdeleje',
     title: 'Dique Arturo U. Illia a 9 min.',
     description: 'Majestuoso embalse y lago de Cruz del Eje, con boulevard y ciclovía ideal para paseos y relax.',
     category: 'entorno',
+    department: 'shared',
     imageUrl: '/photos/dique_clean.jpg',
-    badge: 'A minutos del Lago',
+    badge: 'Entorno · Cruz del Eje',
   },
 ];
 

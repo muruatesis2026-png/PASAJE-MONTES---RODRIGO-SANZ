@@ -283,6 +283,7 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
 
   const newCurrentDepartment = DEPARTMENTS.find((d) => d.id === newDepartment) || DEPARTMENTS[0];
   const newGuestsCount = Math.max(1, newAdultsCount + newMinorsCount + newInfantsCount);
+  const newPayingGuestsCount = Math.max(1, newAdultsCount + newMinorsCount);
 
   const handleManualDepartmentChange = (nextDept: DepartmentId) => {
     setNewDepartment(nextDept);
@@ -578,10 +579,16 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
     }
 
     try {
-      const p1 = Number(editPrice1Guest) || 40000;
-      const p2 = Number(editPrice2Guests) || Number(editPrice) || 45000;
-      const p3 = Number(editPrice3Guests) || 52000;
-      const p4 = Number(editPrice4Guests) || 58000;
+      const parseTariffValue = (val: unknown, fallback: number): number => {
+        if (val === '' || val === null || val === undefined) return fallback;
+        const num = Number(val);
+        return Number.isFinite(num) && num >= 0 ? num : fallback;
+      };
+
+      const p1 = parseTariffValue(editPrice1Guest, 40000);
+      const p2 = parseTariffValue(editPrice2Guests, parseTariffValue(editPrice, 45000));
+      const p3 = parseTariffValue(editPrice3Guests, 52000);
+      const p4 = parseTariffValue(editPrice4Guests, 58000);
 
       const updated = await api.updateSettings({
         baseNightPrice: p2,
@@ -594,7 +601,9 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
         coupons,
       });
       setSettings(updated);
-      showTemporaryNotice(`✓ Tarifas guardadas (1 pers: $${p1.toLocaleString('es-AR')} | 2 pers: $${p2.toLocaleString('es-AR')} | 3 pers: $${p3.toLocaleString('es-AR')} | 4 pers: $${p4.toLocaleString('es-AR')}). PIN activo: ${cleanPin}`);
+      showTemporaryNotice(
+        `✓ Tarifas guardadas (1 pers: $${p1.toLocaleString('es-AR')} | 2 pers: $${p2.toLocaleString('es-AR')} | 3 pers: $${p3.toLocaleString('es-AR')} | 4 pers: $${p4.toLocaleString('es-AR')} | Niños 0-2: $0). PIN activo: ${cleanPin}`
+      );
       api.getActivityLogs().then(setActivityLogs).catch(() => {});
     } catch (err) {
       console.error(err);
@@ -911,7 +920,7 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
     const start = new Date(newCheckIn + 'T00:00:00');
     const end = new Date(newCheckOut + 'T00:00:00');
     const nights = Math.max(1, Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)));
-    const pricePerNight = getPricePerNightForGuests(settings, newGuestsCount);
+    const pricePerNight = getPricePerNightForGuests(settings, newPayingGuestsCount);
     const subtotal = nights * pricePerNight;
     const hasDiscount = nights >= 3;
     const discountAmount = hasDiscount ? Math.round((subtotal * settings.discountPercentage) / 100) : 0;
@@ -2036,7 +2045,7 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
                           <span className="block text-[10px] text-slate-500 mt-0.5">
                             {res.adultsCount} May.
                             {res.minorsCount ? ` · ${res.minorsCount} Men. (3-17)` : ''}
-                            {res.infantsCount ? ` · ${res.infantsCount} Niñ. (0-2)` : ''}
+                            {res.infantsCount ? ` · ${res.infantsCount} Niñ. (0-2 · $0 sin cargo)` : ''}
                           </span>
                         )}
                       </div>
@@ -2355,7 +2364,7 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
                           <span className="block text-[10px] text-slate-500 mt-0.5">
                             {res.adultsCount} May.
                             {res.minorsCount ? ` · ${res.minorsCount} Men. (3-17)` : ''}
-                            {res.infantsCount ? ` · ${res.infantsCount} Niñ. (0-2)` : ''}
+                            {res.infantsCount ? ` · ${res.infantsCount} Niñ. (0-2 · $0 sin cargo)` : ''}
                           </span>
                         )}
                       </div>
@@ -2530,10 +2539,10 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
                 </div>
 
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center justify-between">
+                  <label className="block text-xs font-bold text-slate-700 mb-1.5 flex flex-wrap items-center justify-between gap-2">
                     <span>Huéspedes ({newGuestsCount} / {newCurrentDepartment.maxGuests} máx. en {newCurrentDepartment.name})</span>
                     <span className="text-[11px] text-[#4D7080] font-semibold">
-                      Tarifa: {formatCurrency(getPricePerNightForGuests(settings, newGuestsCount))}/noche
+                      Tarifa ({newPayingGuestsCount} que abonan): {formatCurrency(getPricePerNightForGuests(settings, newPayingGuestsCount))}/noche
                     </span>
                   </label>
 
@@ -2603,8 +2612,13 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
                     {/* NIÑOS 0 A 2 AÑOS */}
                     <div className="py-2.5 flex items-center justify-between gap-3">
                       <div>
-                        <span className="block text-xs font-extrabold text-slate-800">NIÑOS 0 A 2 AÑOS</span>
-                        <span className="block text-[11px] text-slate-500">Bebés hasta 2 años</span>
+                        <div className="flex items-center gap-1.5">
+                          <span className="block text-xs font-extrabold text-slate-800">NIÑOS 0 A 2 AÑOS</span>
+                          <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
+                            No pagan ($0)
+                          </span>
+                        </div>
+                        <span className="block text-[11px] text-slate-500">Bebés hasta 2 años · Sin cargo</span>
                       </div>
                       <div className="flex items-center gap-2">
                         <button
@@ -3418,8 +3432,21 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-500 mb-3">
-                  Configurá el valor por noche para cada capacidad. El cotizador de la web calculará automáticamente el monto según la cantidad de personas elegida por el cliente.
+                  Configurá el valor por noche para cada capacidad (podés ingresar <strong>$0</strong> si necesitás una tarifa sin cargo). El cotizador aplica estas tarifas únicamente a <strong>Mayores (18+) y Menores de 3 a 17 años</strong>.
                 </p>
+
+                {/* Aclaración destacada sobre Niños 0 a 2 años ($0 automático) */}
+                <div className="mb-3.5 p-3 rounded-xl bg-emerald-50 border border-emerald-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                  <div className="text-xs text-emerald-950">
+                    <span className="font-extrabold">Niños de 0 a 2 años: $0 (No pagan · Sin cargo automático)</span>
+                    <p className="text-[11px] text-emerald-800 mt-0.5">
+                      Los bebés y niños hasta 2 años no pagan estadía en la web ni en reservas manuales. Se cuentan dentro del máximo del departamento, pero no suman costo nocturno.
+                    </p>
+                  </div>
+                  <span className="shrink-0 inline-flex items-center justify-center px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-xs font-black">
+                    $0 / noche
+                  </span>
+                </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                   {/* 1 Persona */}
@@ -3437,16 +3464,16 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
                       <span className="absolute left-3 top-2.5 text-xs font-bold text-slate-400">$</span>
                       <input
                         type="number"
-                        min={1000}
-                        step={1000}
+                        min={0}
+                        step={1}
                         value={editPrice1Guest}
-                        onChange={(e) => setEditPrice1Guest(Number(e.target.value))}
+                        onChange={(e) => setEditPrice1Guest(e.target.value === '' ? 0 : Math.max(0, Number(e.target.value)))}
                         className="w-full pl-6 pr-3 py-1.5 text-sm border border-slate-300 rounded-lg font-black text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
-                        placeholder="40000"
+                        placeholder="0"
                       />
                     </div>
                     <p className="text-[10px] text-slate-400 mt-1">
-                      Ej: ${Number(editPrice1Guest || 40000).toLocaleString('es-AR')} / noche
+                      Ej: ${(Number.isFinite(Number(editPrice1Guest)) ? Math.max(0, Number(editPrice1Guest)) : 40000).toLocaleString('es-AR')} / noche
                     </p>
                   </div>
 
@@ -3465,20 +3492,20 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
                       <span className="absolute left-3 top-2.5 text-xs font-bold text-slate-400">$</span>
                       <input
                         type="number"
-                        min={1000}
-                        step={1000}
+                        min={0}
+                        step={1}
                         value={editPrice2Guests}
                         onChange={(e) => {
-                          const val = Number(e.target.value);
+                          const val = e.target.value === '' ? 0 : Math.max(0, Number(e.target.value));
                           setEditPrice2Guests(val);
                           setEditPrice(val);
                         }}
                         className="w-full pl-6 pr-3 py-1.5 text-sm border border-slate-300 rounded-lg font-black text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
-                        placeholder="45000"
+                        placeholder="0"
                       />
                     </div>
                     <p className="text-[10px] text-slate-400 mt-1">
-                      Ej: ${Number(editPrice2Guests || 45000).toLocaleString('es-AR')} / noche
+                      Ej: ${(Number.isFinite(Number(editPrice2Guests)) ? Math.max(0, Number(editPrice2Guests)) : 45000).toLocaleString('es-AR')} / noche
                     </p>
                   </div>
 
@@ -3497,16 +3524,16 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
                       <span className="absolute left-3 top-2.5 text-xs font-bold text-slate-400">$</span>
                       <input
                         type="number"
-                        min={1000}
-                        step={1000}
+                        min={0}
+                        step={1}
                         value={editPrice3Guests}
-                        onChange={(e) => setEditPrice3Guests(Number(e.target.value))}
+                        onChange={(e) => setEditPrice3Guests(e.target.value === '' ? 0 : Math.max(0, Number(e.target.value)))}
                         className="w-full pl-6 pr-3 py-1.5 text-sm border border-slate-300 rounded-lg font-black text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
-                        placeholder="52000"
+                        placeholder="0"
                       />
                     </div>
                     <p className="text-[10px] text-slate-400 mt-1">
-                      Ej: ${Number(editPrice3Guests || 52000).toLocaleString('es-AR')} / noche
+                      Ej: ${(Number.isFinite(Number(editPrice3Guests)) ? Math.max(0, Number(editPrice3Guests)) : 52000).toLocaleString('es-AR')} / noche
                     </p>
                   </div>
 
@@ -3525,24 +3552,24 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
                       <span className="absolute left-3 top-2.5 text-xs font-bold text-slate-400">$</span>
                       <input
                         type="number"
-                        min={1000}
-                        step={1000}
+                        min={0}
+                        step={1}
                         value={editPrice4Guests}
-                        onChange={(e) => setEditPrice4Guests(Number(e.target.value))}
+                        onChange={(e) => setEditPrice4Guests(e.target.value === '' ? 0 : Math.max(0, Number(e.target.value)))}
                         className="w-full pl-6 pr-3 py-1.5 text-sm border border-slate-300 rounded-lg font-black text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
-                        placeholder="58000"
+                        placeholder="0"
                       />
                     </div>
                     <p className="text-[10px] text-slate-400 mt-1">
-                      Ej: ${Number(editPrice4Guests || 58000).toLocaleString('es-AR')} / noche
+                      Ej: ${(Number.isFinite(Number(editPrice4Guests)) ? Math.max(0, Number(editPrice4Guests)) : 58000).toLocaleString('es-AR')} / noche
                     </p>
                   </div>
                 </div>
 
-                <div className="mt-2.5 p-2 bg-emerald-50 border border-emerald-200/60 rounded-lg flex items-center gap-2 text-[11px] text-emerald-900">
-                  <span className="text-emerald-600 font-bold">ℹ️ En la web:</span>
+                <div className="mt-2.5 p-2.5 bg-emerald-50 border border-emerald-200/60 rounded-lg flex items-start gap-2 text-[11px] text-emerald-900">
+                  <span className="text-emerald-600 font-bold shrink-0">ℹ️ En la web:</span>
                   <span>
-                    La cotización se ajustará al instante según la cantidad total de huéspedes: <strong>1 pers (${Number(editPrice1Guest || 40000).toLocaleString('es-AR')})</strong>, <strong>2 pers (${Number(editPrice2Guests || 45000).toLocaleString('es-AR')})</strong>, <strong>3 pers (${Number(editPrice3Guests || 52000).toLocaleString('es-AR')})</strong> y <strong>4 pers (${Number(editPrice4Guests || 58000).toLocaleString('es-AR')})</strong>.
+                    La cotización aplica según huéspedes que abonan (Mayores + Menores 3-17): <strong>1 pers (${(Number.isFinite(Number(editPrice1Guest)) ? Math.max(0, Number(editPrice1Guest)) : 40000).toLocaleString('es-AR')})</strong>, <strong>2 pers (${(Number.isFinite(Number(editPrice2Guests)) ? Math.max(0, Number(editPrice2Guests)) : 45000).toLocaleString('es-AR')})</strong>, <strong>3 pers (${(Number.isFinite(Number(editPrice3Guests)) ? Math.max(0, Number(editPrice3Guests)) : 52000).toLocaleString('es-AR')})</strong> y <strong>4 pers (${(Number.isFinite(Number(editPrice4Guests)) ? Math.max(0, Number(editPrice4Guests)) : 58000).toLocaleString('es-AR')})</strong> · <strong>Niños 0-2 años: $0 (no pagan)</strong>.
                   </span>
                 </div>
               </div>

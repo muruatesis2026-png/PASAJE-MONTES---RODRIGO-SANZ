@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { LODGING_INFO, BANK_DETAILS, DEPARTMENTS } from '../data/lodgingData';
+import { LODGING_INFO, BANK_DETAILS, DEPARTMENTS, DEPARTMENT_SHOWCASE } from '../data/lodgingData';
 import { DepartmentId, Reservation, DiscountCoupon } from '../types';
 import { api, HostSettings, getPricePerNightForGuests } from '../services/api';
 import { AvailabilityCalendar } from './AvailabilityCalendar';
@@ -118,7 +118,9 @@ export const BookingSystem: React.FC<BookingSystemProps> = ({
   };
 
   const nights = calculateNights();
-  const pricePerNight = getPricePerNightForGuests(hostSettings, guestsCount);
+  // Los niños de 0 a 2 años no pagan ($0); la tarifa se calcula sobre mayores + menores de 3 a 17 años
+  const payingGuestsCount = Math.max(1, adultsCount + minorsCount);
+  const pricePerNight = getPricePerNightForGuests(hostSettings, payingGuestsCount);
   const subtotal = nights * pricePerNight;
 
   // Bonus discount for 3 or more nights (from PDF page 5)
@@ -386,7 +388,7 @@ export const BookingSystem: React.FC<BookingSystemProps> = ({
   const generateWhatsAppMessage = (res: Reservation) => {
     const guestBreakdown =
       res.adultsCount !== undefined
-        ? ` (${res.adultsCount} Mayores${res.minorsCount ? `, ${res.minorsCount} Menores 3-17` : ''}${res.infantsCount ? `, ${res.infantsCount} Niños 0-2` : ''})`
+        ? ` (${res.adultsCount} Mayores${res.minorsCount ? `, ${res.minorsCount} Menores 3-17` : ''}${res.infantsCount ? `, ${res.infantsCount} Niños 0-2 [No pagan · $0]` : ''})`
         : '';
     const text = `¡Hola Rodrigo! Acabo de registrar una solicitud de reserva en la web de Pasaje Montes:
 
@@ -671,6 +673,46 @@ Te escribo para enviar el comprobante de transferencia y confirmar la reserva.`;
                       );
                     })}
                   </div>
+
+                  {/* Vista previa visual del departamento elegido */}
+                  {(() => {
+                    const selectedShowcase =
+                      DEPARTMENT_SHOWCASE.find((u) => u.id === selectedDepartment) ||
+                      DEPARTMENT_SHOWCASE[0];
+                    return (
+                      <div className="mt-3 p-3 bg-white rounded-xl border border-slate-200/90 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                        <div className="flex items-center gap-2 shrink-0">
+                          <img
+                            src={selectedShowcase.coverPhoto}
+                            alt={selectedShowcase.name}
+                            referrerPolicy="no-referrer"
+                            className="w-14 h-11 rounded-lg object-cover border border-slate-200"
+                          />
+                          {selectedShowcase.previewPhotos.slice(0, 2).map((thumb, idx) => (
+                            <img
+                              key={idx}
+                              src={thumb.src}
+                              alt={`${selectedShowcase.name} - ${thumb.label}`}
+                              referrerPolicy="no-referrer"
+                              className="w-12 h-11 rounded-lg object-cover border border-slate-200 hidden sm:block"
+                            />
+                          ))}
+                        </div>
+                        <div className="flex-1 min-w-0 text-[11px] text-slate-600 leading-snug">
+                          <span className="font-bold text-slate-800 block">
+                            {selectedShowcase.name} · {selectedShowcase.subtitle}
+                          </span>
+                          <span className="line-clamp-2">{selectedShowcase.summary}</span>
+                        </div>
+                        <a
+                          href="#galeria"
+                          className="text-[11px] font-bold text-[#4D7080] hover:text-[#375663] underline shrink-0 whitespace-nowrap"
+                        >
+                          Ver fotos →
+                        </a>
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 {/* Guests count con modalidad + / - */}
@@ -752,10 +794,17 @@ Te escribo para enviar el comprobante de transferencia y confirmar la reserva.`;
                     {/* NIÑOS 0 A 2 AÑOS */}
                     <div className="py-3 flex items-center justify-between gap-3">
                       <div>
-                        <span className="block text-xs font-extrabold text-slate-800">
-                          NIÑOS 0 A 2 AÑOS
+                        <div className="flex items-center gap-2">
+                          <span className="block text-xs font-extrabold text-slate-800">
+                            NIÑOS 0 A 2 AÑOS
+                          </span>
+                          <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
+                            No pagan ($0)
+                          </span>
+                        </div>
+                        <span className="block text-[11px] text-slate-500">
+                          Bebés hasta 2 años · Sin cargo en la estadía
                         </span>
-                        <span className="block text-[11px] text-slate-500">Bebés hasta 2 años</span>
                       </div>
                       <div className="flex items-center gap-2.5">
                         <button
@@ -782,6 +831,9 @@ Te escribo para enviar el comprobante de transferencia y confirmar la reserva.`;
                       </div>
                     </div>
                   </div>
+                  <p className="mt-2 text-[11px] text-emerald-800 bg-emerald-50/70 border border-emerald-200/70 rounded-lg px-3 py-1.5 font-medium">
+                    Los niños de 0 a 2 años no pagan ($0). Cuentan dentro de la capacidad máxima del departamento.
+                  </p>
                 </div>
 
                 {/* Promo notification badge */}
@@ -864,7 +916,7 @@ Te escribo para enviar el comprobante de transferencia y confirmar la reserva.`;
                       <p className="text-[11px] text-slate-500 text-right">
                         {adultsCount} {adultsCount === 1 ? 'Mayor' : 'Mayores'}
                         {minorsCount > 0 ? ` · ${minorsCount} ${minorsCount === 1 ? 'Menor' : 'Menores'} (3-17)` : ''}
-                        {infantsCount > 0 ? ` · ${infantsCount} ${infantsCount === 1 ? 'Niño' : 'Niños'} (0-2)` : ''}
+                        {infantsCount > 0 ? ` · ${infantsCount} ${infantsCount === 1 ? 'Niño' : 'Niños'} (0-2 · Sin cargo $0)` : ''}
                       </p>
                     </div>
                   </div>
@@ -1093,7 +1145,7 @@ Te escribo para enviar el comprobante de transferencia y confirmar la reserva.`;
                     <span className="font-bold text-slate-900 text-right">
                       {guestsCount} pers. ({adultsCount} May.
                       {minorsCount > 0 ? `, ${minorsCount} Men.` : ''}
-                      {infantsCount > 0 ? `, ${infantsCount} Niñ.` : ''})
+                      {infantsCount > 0 ? `, ${infantsCount} Niñ. 0-2 sin cargo` : ''})
                     </span>
                   </div>
                   <div className="border-t border-slate-100 pt-2 flex justify-between gap-2">
@@ -1149,9 +1201,21 @@ Te escribo para enviar el comprobante de transferencia y confirmar la reserva.`;
                 <div className="space-y-3 text-sm">
                   <div className="flex justify-between text-slate-600 text-xs sm:text-sm">
                     <span>
-                      {currentDepartment.name} ({guestsCount} {guestsCount === 1 ? 'persona' : 'personas'})
+                      {currentDepartment.name} ({payingGuestsCount}{' '}
+                      {payingGuestsCount === 1 ? 'huésped que abona' : 'huéspedes que abonan'})
                     </span>
                     <span className="font-semibold text-slate-800">{formatCurrency(pricePerNight)} / noche</span>
+                  </div>
+                  {infantsCount > 0 && (
+                    <div className="flex justify-between items-center text-emerald-800 bg-emerald-50/80 px-2.5 py-1.5 rounded-lg border border-emerald-200/70 text-xs">
+                      <span className="font-semibold">
+                        Niños de 0 a 2 años ({infantsCount} {infantsCount === 1 ? 'niño' : 'niños'})
+                      </span>
+                      <span className="font-extrabold">$0 (No pagan)</span>
+                    </div>
+                  )}
+                  <div className="text-[11px] text-emerald-900 bg-emerald-50/50 border border-emerald-200/60 rounded-lg px-2.5 py-1.5 font-medium">
+                    Aclaración: Los niños de 0 a 2 años no pagan ($0). La tarifa nocturna aplica únicamente a mayores y menores de 3 a 17 años.
                   </div>
                   <div className="flex justify-between text-slate-600">
                     <span>
@@ -1350,7 +1414,7 @@ Te escribo para enviar el comprobante de transferencia y confirmar la reserva.`;
                     <span className="block text-[10px] text-slate-500 mt-0.5">
                       {confirmedReservation.adultsCount} May.
                       {confirmedReservation.minorsCount ? ` · ${confirmedReservation.minorsCount} Men. (3-17)` : ''}
-                      {confirmedReservation.infantsCount ? ` · ${confirmedReservation.infantsCount} Niñ. (0-2)` : ''}
+                      {confirmedReservation.infantsCount ? ` · ${confirmedReservation.infantsCount} Niñ. (0-2 · $0)` : ''}
                     </span>
                   )}
                 </div>

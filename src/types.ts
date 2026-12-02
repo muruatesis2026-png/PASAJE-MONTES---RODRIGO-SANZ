@@ -11,6 +11,7 @@ export interface GalleryPhoto {
   title: string;
   description: string;
   category: 'all' | 'dormitorio' | 'living' | 'cocina' | 'bano' | 'exterior' | 'entorno';
+  department?: DepartmentId | 'shared';
   imageUrl: string;
   badge?: string;
 }

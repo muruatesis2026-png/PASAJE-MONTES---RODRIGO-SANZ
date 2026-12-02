@@ -98,21 +98,27 @@ export interface HostSettings {
   partnerships?: CommercialPartnership[];
 }
 
-export function getPricePerNightForGuests(settings?: HostSettings | null, guestsCount: number = 2): number {
+export function getPricePerNightForGuests(settings?: HostSettings | null, payingGuestsCount: number = 2): number {
   if (!settings) return 45000;
-  const count = Number(guestsCount) || 2;
-  const fallback = Number(settings.baseNightPrice) || 45000;
+  const toValidPrice = (val: unknown): number | null => {
+    if (val === undefined || val === null || val === '') return null;
+    const num = Number(val);
+    return Number.isFinite(num) && num >= 0 ? num : null;
+  };
+
+  const count = Math.max(1, Number(payingGuestsCount) || 2);
+  const fallback = toValidPrice(settings.baseNightPrice) ?? 45000;
 
   if (count <= 1) {
-    return Number(settings.price1Guest) || fallback || 40000;
+    return toValidPrice(settings.price1Guest) ?? fallback;
   }
   if (count === 3) {
-    return Number(settings.price3Guests) || Math.round(fallback * 1.15) || 52000;
+    return toValidPrice(settings.price3Guests) ?? Math.round(fallback * 1.15);
   }
   if (count >= 4) {
-    return Number(settings.price4Guests) || Math.round(fallback * 1.3) || 58000;
+    return toValidPrice(settings.price4Guests) ?? Math.round(fallback * 1.3);
   }
-  return Number(settings.price2Guests) || fallback || 45000;
+  return toValidPrice(settings.price2Guests) ?? fallback;
 }
 
 export interface AvailabilityData {
@@ -430,13 +436,16 @@ export const api = {
       const snap = await getDoc(doc(db, 'settings', 'hostConfig'));
       if (snap.exists()) {
         const data = snap.data();
-        const base = Number(data.baseNightPrice) || 45000;
+        const base =
+          data.baseNightPrice !== undefined && data.baseNightPrice !== null && Number.isFinite(Number(data.baseNightPrice))
+            ? Math.max(0, Number(data.baseNightPrice))
+            : 45000;
         const merged: HostSettings = {
           baseNightPrice: base,
-          price1Guest: data.price1Guest !== undefined ? Number(data.price1Guest) : (base > 5000 ? base - 5000 : base),
-          price2Guests: data.price2Guests !== undefined ? Number(data.price2Guests) : base,
-          price3Guests: data.price3Guests !== undefined ? Number(data.price3Guests) : Math.round(base * 1.15),
-          price4Guests: data.price4Guests !== undefined ? Number(data.price4Guests) : Math.round(base * 1.3),
+          price1Guest: data.price1Guest !== undefined && data.price1Guest !== null ? Math.max(0, Number(data.price1Guest)) : (base > 5000 ? base - 5000 : base),
+          price2Guests: data.price2Guests !== undefined && data.price2Guests !== null ? Math.max(0, Number(data.price2Guests)) : base,
+          price3Guests: data.price3Guests !== undefined && data.price3Guests !== null ? Math.max(0, Number(data.price3Guests)) : Math.round(base * 1.15),
+          price4Guests: data.price4Guests !== undefined && data.price4Guests !== null ? Math.max(0, Number(data.price4Guests)) : Math.round(base * 1.3),
           hostPin: data.hostPin ?? '2026',
           blockedDates: data.blockedDates ?? [],
           discountPercentage: data.discountPercentage ?? 12,
@@ -533,7 +542,11 @@ export const api = {
         logDetails = `Total de fechas bloqueadas: ${settings.blockedDates.length}`;
       } else if (settings.price1Guest !== undefined || settings.price2Guests !== undefined || settings.price3Guests !== undefined || settings.price4Guests !== undefined || settings.baseNightPrice !== undefined) {
         logTitle = `Tarifas por noche actualizadas`;
-        logDetails = `Precios: 1 pers: $${(updated.price1Guest || updated.baseNightPrice).toLocaleString('es-AR')} | 2 pers: $${(updated.price2Guests || updated.baseNightPrice).toLocaleString('es-AR')} | 3 pers: $${(updated.price3Guests || Math.round(updated.baseNightPrice * 1.15)).toLocaleString('es-AR')} | 4 pers: $${(updated.price4Guests || Math.round(updated.baseNightPrice * 1.3)).toLocaleString('es-AR')} | Bonificación: ${updated.discountPercentage}%`;
+        const p1Log = updated.price1Guest ?? updated.baseNightPrice;
+        const p2Log = updated.price2Guests ?? updated.baseNightPrice;
+        const p3Log = updated.price3Guests ?? Math.round(updated.baseNightPrice * 1.15);
+        const p4Log = updated.price4Guests ?? Math.round(updated.baseNightPrice * 1.3);
+        logDetails = `Precios: 1 pers: $${p1Log.toLocaleString('es-AR')} | 2 pers: $${p2Log.toLocaleString('es-AR')} | 3 pers: $${p3Log.toLocaleString('es-AR')} | 4 pers: $${p4Log.toLocaleString('es-AR')} | Niños 0-2 años: $0 (no pagan) | Bonificación: ${updated.discountPercentage}%`;
       } else if (settings.coupons) {
         logTitle = `Cupones de descuento actualizados`;
         logDetails = `Total cupones activos: ${settings.coupons.filter((c) => c.enabled).length}`;
@@ -545,11 +558,18 @@ export const api = {
         logDetails = `Mensaje: "${settings.promoBanner.badge}: ${settings.promoBanner.text}"`;
       }
 
+      const isTariffUpdate =
+        settings.price1Guest !== undefined ||
+        settings.price2Guests !== undefined ||
+        settings.price3Guests !== undefined ||
+        settings.price4Guests !== undefined ||
+        settings.baseNightPrice !== undefined;
+
       await this.logActivity({
         id: `log-${Date.now()}`,
         action: settings.blockedDates
           ? 'bloqueo_fechas'
-          : settings.baseNightPrice
+          : isTariffUpdate
           ? 'cambio_tarifa'
           : settings.coupons
           ? 'creacion_cupon'
@@ -680,7 +700,7 @@ export const api = {
       reservation.adultsCount !== undefined
         ? `${reservation.guestsCount} pers. (${reservation.adultsCount} Mayores${
             reservation.minorsCount ? `, ${reservation.minorsCount} Menores 3-17` : ''
-          }${reservation.infantsCount ? `, ${reservation.infantsCount} Niños 0-2` : ''})`
+          }${reservation.infantsCount ? `, ${reservation.infantsCount} Niños 0-2 [No pagan · $0]` : ''})`
         : `${reservation.guestsCount} pers.`;
 
     const formatArs = (n: number) => `$${Number(n || 0).toLocaleString('es-AR')}`;

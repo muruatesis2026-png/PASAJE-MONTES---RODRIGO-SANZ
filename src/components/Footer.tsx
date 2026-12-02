@@ -64,7 +64,7 @@ export const Footer: React.FC<FooterProps> = ({
           <div className="lg:col-span-5 space-y-4">
             <Logo size="lg" />
             <p className="text-xs text-slate-300 leading-relaxed max-w-md mt-3">
-              Departamento de residencia temporaria pensado para quienes valoran la tranquilidad, el buen descanso, la conectividad y la cercanía al Dique de Cruz del Eje.
+              2 departamentos de residencia temporaria pensados para quienes valoran la tranquilidad, el buen descanso, la conectividad y la cercanía al Dique de Cruz del Eje.
             </p>
 
             <div className="pt-2 flex items-center gap-3 text-xs text-emerald-300">
@@ -81,7 +81,7 @@ export const Footer: React.FC<FooterProps> = ({
             <ul className="space-y-2 text-xs text-slate-300">
               <li>
                 <a href="#departamento" className="hover:text-white transition-colors">
-                  El Departamento
+                  Los Departamentos
                 </a>
               </li>
               <li>

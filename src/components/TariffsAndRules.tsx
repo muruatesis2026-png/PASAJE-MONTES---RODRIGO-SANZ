@@ -30,10 +30,10 @@ export const TariffsAndRules: React.FC<TariffsAndRulesProps> = ({ onOpenBooking,
   const conditions = [
     {
       title: 'Disponibilidad Flexible',
-      subtitle: 'Hasta 4 personas (2 departamentos)',
-      desc: 'Al contar con 2 departamentos en el complejo, podés elegir entre Dpto 1 (hasta 3 personas) o Dpto 2 (hasta 4 personas).',
+      subtitle: 'Hasta 4 personas · Niños 0-2 años no pagan',
+      desc: 'Al contar con 2 departamentos, podés elegir Dpto 1 (hasta 3 personas) o Dpto 2 (hasta 4 personas). Los niños de 0 a 2 años no abonan estadía ($0).',
       icon: Users,
-      badge: '1 a 4 huéspedes',
+      badge: 'Niños 0-2: $0',
     },
     {
       title: 'Horarios de Registro',
@@ -67,6 +67,10 @@ export const TariffsAndRules: React.FC<TariffsAndRulesProps> = ({ onOpenBooking,
 
   const faqs = [
     {
+      q: '¿Los niños de 0 a 2 años pagan estadía?',
+      a: 'No. Los niños y bebés de 0 a 2 años no pagan ($0 / sin cargo). Se cuentan dentro de la capacidad máxima de la unidad (3 personas en Dpto 1 y 4 personas en Dpto 2), y la tarifa se calcula únicamente sobre mayores y menores de 3 a 17 años.',
+    },
+    {
       q: '¿Cómo confirmo mi reserva de forma segura?',
       a: 'Completás el formulario con tus fechas deseadas, el cotizador calcula el 50% de seña y te proporciona el alias/CBU bancario. Al enviarnos el comprobante por WhatsApp a Rodrigo, tu fecha queda formalmente reservada.',
     },
@@ -84,7 +88,7 @@ export const TariffsAndRules: React.FC<TariffsAndRulesProps> = ({ onOpenBooking,
     },
     {
       q: '¿A qué distancia queda del Dique de Cruz del Eje y del centro?',
-      a: 'El departamento está a solo 9 minutos del Dique Arturo Illia (por un bulevar con ciclovía ideal para caminar) y a 3 minutos de la Plaza 25 de Mayo (área gastronómica, heladerías y comercios).',
+      a: 'El complejo está a solo 9 minutos del Dique Arturo Illia (por un bulevar con ciclovía ideal para caminar) y a 3 minutos de la Plaza 25 de Mayo (área gastronómica, heladerías y comercios).',
     },
   ];
 

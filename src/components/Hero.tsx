@@ -32,6 +32,7 @@ interface HeroProps {
   onUpdateGuests: (next: { adults?: number; minors?: number; infants?: number }) => void;
   onSearchClick: () => void;
   onOpenBrochure: () => void;
+  onViewDepartmentPhotos?: (dept: DepartmentId) => void;
   unavailableDates?: Set<string>;
 }
 
@@ -47,6 +48,7 @@ export const Hero: React.FC<HeroProps> = ({
   infantsCount,
   onUpdateGuests,
   onSearchClick,
+  onViewDepartmentPhotos,
   unavailableDates = new Set(),
 }) => {
   const [isGuestsMenuOpen, setIsGuestsMenuOpen] = useState(false);
@@ -70,11 +72,29 @@ export const Hero: React.FC<HeroProps> = ({
   const rangeCheck = checkRangeAvailability(checkInDate, checkOutDate, unavailableDates);
   const isConflict = hasRangeSelected && !rangeCheck.available;
 
+  const showcaseMainImage =
+    selectedDepartment === 'dpto2'
+      ? '/assets/aistudio/Ingreso_y_cochera_7f638618.jpeg'
+      : '/photos/exterior_main_clean.jpg';
+
+  const showcaseThumbs =
+    selectedDepartment === 'dpto2'
+      ? [
+          { src: '/assets/aistudio/habitacionfoto2_a9156595.jpeg', label: 'Dormitorio' },
+          { src: '/assets/aistudio/cocina_comedor_a32628af.jpeg', label: 'Cocina & Estar' },
+          { src: '/assets/aistudio/ba_o_6b40ac71.jpeg', label: 'Baño' },
+        ]
+      : [
+          { src: '/photos/bedroom_clean.jpg', label: 'Dormitorio' },
+          { src: '/photos/living_clean.jpg', label: 'Living & TV' },
+          { src: '/photos/dique_clean.jpg', label: 'Dique (9 min)' },
+        ];
+
   const formatGuestsSummary = () => {
     const parts: string[] = [`${adultsCount} ${adultsCount === 1 ? 'Mayor' : 'Mayores'}`];
     if (minorsCount > 0) parts.push(`${minorsCount} Men.`);
     if (infantsCount > 0) parts.push(`${infantsCount} Niñ.`);
-    return `${totalGuests} ${totalGuests === 1 ? 'pers.' : 'pers.'} (${parts.join(', ')})`;
+    return `${totalGuests} pers. (${parts.join(', ')})`;
   };
 
   return (
@@ -107,7 +127,7 @@ export const Hero: React.FC<HeroProps> = ({
               Con la tranquilidad que necesitás y ambientes amenos para sentirte a gusto, el lugar te invita a un descanso placentero. A minutos del Dique de Cruz del Eje y de la Plaza 25 de Mayo.
             </p>
 
-            {/* Quick feature pills */}
+            {/* Quick feature items */}
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 pt-2 text-xs font-medium text-slate-100">
               <div className="flex items-center gap-2 bg-white/10 backdrop-blur-sm px-3 py-2 rounded-lg border border-white/10">
                 <Users className="w-4 h-4 text-emerald-300 shrink-0" />
@@ -139,64 +159,79 @@ export const Hero: React.FC<HeroProps> = ({
             </div>
           </div>
 
-          {/* Right Column: Featured Visual Showcase Card */}
+          {/* Right Column: Featured Visual Showcase Card (Synced with DPTO 1 / DPTO 2) */}
           <div className="lg:col-span-5">
             <div className="relative group rounded-3xl overflow-hidden shadow-2xl border-4 border-white/80 bg-white">
+              {/* Unit Tabs inside Showcase Header */}
+              <div className="flex items-center justify-between gap-2 px-3 py-2 bg-[#F8F6F0] border-b border-slate-200">
+                <span className="text-[11px] font-bold text-[#375663] truncate">
+                  2 Departamentos Disponibles
+                </span>
+                <div className="flex items-center gap-1 bg-white p-0.5 rounded-lg border border-slate-200">
+                  {DEPARTMENTS.map((dept) => {
+                    const active = selectedDepartment === dept.id;
+                    return (
+                      <button
+                        key={dept.id}
+                        type="button"
+                        onClick={() => onDepartmentChange(dept.id)}
+                        className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                          active
+                            ? 'bg-[#4D7080] text-white'
+                            : 'text-slate-600 hover:bg-slate-100'
+                        }`}
+                      >
+                        {dept.name} ({dept.maxGuests}p)
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               {/* Main Image */}
-              <div className="relative h-72 sm:h-84 overflow-hidden">
+              <div
+                onClick={() => onViewDepartmentPhotos?.(selectedDepartment)}
+                className="relative h-64 sm:h-72 overflow-hidden cursor-pointer"
+              >
                 <img
-                  src="/photos/exterior_main_clean.jpg"
-                  alt="Fachada de Pasaje Montes Alojamiento"
+                  src={showcaseMainImage}
+                  alt={`Fachada e ingreso ${currentDepartment.name} - Pasaje Montes`}
+                  referrerPolicy="no-referrer"
                   className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-transparent to-black/20"></div>
+                <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/15 to-black/20"></div>
 
-                <div className="absolute top-3 left-3 bg-[#375663]/90 text-white text-xs font-semibold px-3 py-1.5 rounded-full backdrop-blur-md shadow-md border border-white/20">
-                  2 Departamentos de residencia temporaria
-                </div>
-
-                <div className="absolute bottom-3 left-3 right-3 text-white">
-                  <p className="text-sm font-semibold tracking-wide text-emerald-300 flex items-center gap-1.5">
-                    <CheckCircle2 className="w-4 h-4" /> Totalmente Equipado & Confort Asegurado
+                <div className="absolute bottom-3 left-3.5 right-3.5 text-white">
+                  <p className="text-xs sm:text-sm font-semibold tracking-wide text-emerald-300 flex items-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <span>{currentDepartment.name} · {currentDepartment.maxGuests} personas máximo</span>
                   </p>
                   <p className="text-xs text-slate-200 mt-0.5">
-                    2 departamentos confortables · Cochera cubierta privada
+                    Totalmente equipado · Cochera cubierta privada · Ver todas las fotos →
                   </p>
                 </div>
               </div>
 
               {/* Sub-gallery strip */}
               <div className="grid grid-cols-3 p-2.5 gap-2 bg-[#F8F6F0]">
-                <div className="relative rounded-lg overflow-hidden h-20 shadow-sm border border-slate-200">
-                  <img
-                    src="/photos/bedroom_clean.jpg"
-                    alt="Dormitorio equipado"
-                    className="w-full h-full object-cover hover:scale-110 transition-transform duration-300"
-                  />
-                  <span className="absolute bottom-1 left-1 bg-black/60 text-[9px] text-white px-1.5 py-0.5 rounded">
-                    Dormitorio
-                  </span>
-                </div>
-                <div className="relative rounded-lg overflow-hidden h-20 shadow-sm border border-slate-200">
-                  <img
-                    src="/photos/living_clean.jpg"
-                    alt="Living y TV"
-                    className="w-full h-full object-cover hover:scale-110 transition-transform duration-300"
-                  />
-                  <span className="absolute bottom-1 left-1 bg-black/60 text-[9px] text-white px-1.5 py-0.5 rounded">
-                    Living & TV
-                  </span>
-                </div>
-                <div className="relative rounded-lg overflow-hidden h-20 shadow-sm border border-slate-200">
-                  <img
-                    src="/photos/dique_clean.jpg"
-                    alt="Dique de Cruz del Eje"
-                    className="w-full h-full object-cover hover:scale-110 transition-transform duration-300"
-                  />
-                  <span className="absolute bottom-1 left-1 bg-[#4D7080]/90 text-[9px] text-white px-1.5 py-0.5 rounded font-medium">
-                    Dique (9 min)
-                  </span>
-                </div>
+                {showcaseThumbs.map((thumb, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => onViewDepartmentPhotos?.(selectedDepartment)}
+                    className="relative rounded-lg overflow-hidden h-20 shadow-sm border border-slate-200 cursor-pointer text-left"
+                  >
+                    <img
+                      src={thumb.src}
+                      alt={`${currentDepartment.name} - ${thumb.label}`}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover hover:scale-110 transition-transform duration-300"
+                    />
+                    <span className="absolute bottom-1 left-1 bg-black/65 text-[9px] text-white px-1.5 py-0.5 rounded font-medium">
+                      {thumb.label}
+                    </span>
+                  </button>
+                ))}
               </div>
             </div>
           </div>
@@ -376,11 +411,16 @@ export const Hero: React.FC<HeroProps> = ({
                     {/* NIÑOS 0 A 2 AÑOS */}
                     <div className="flex items-center justify-between gap-3 py-1 border-t border-slate-100 pt-2.5">
                       <div>
-                        <span className="block text-xs font-extrabold text-slate-800">
-                          NIÑOS 0 A 2 AÑOS
-                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <span className="block text-xs font-extrabold text-slate-800">
+                            NIÑOS 0 A 2 AÑOS
+                          </span>
+                          <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
+                            No pagan ($0)
+                          </span>
+                        </div>
                         <span className="block text-[11px] text-slate-500">
-                          Bebés hasta 2 años
+                          Bebés hasta 2 años · Sin cargo
                         </span>
                       </div>
                       <div className="flex items-center gap-2">
@@ -409,13 +449,13 @@ export const Hero: React.FC<HeroProps> = ({
                     </div>
 
                     <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
-                      <span className="text-[11px] text-slate-500 font-medium">
-                        Límite {currentDepartment.name}: máx. {maxGuests} personas
+                      <span className="text-[11px] text-slate-500 font-medium leading-tight">
+                        Máx. {maxGuests} pers. · Niños 0-2 años no pagan ($0)
                       </span>
                       <button
                         type="button"
                         onClick={() => setIsGuestsMenuOpen(false)}
-                        className="px-3 py-1.5 bg-[#4D7080] hover:bg-[#375663] text-white text-xs font-bold rounded-lg transition-colors cursor-pointer"
+                        className="px-3 py-1.5 bg-[#4D7080] hover:bg-[#375663] text-white text-xs font-bold rounded-lg transition-colors cursor-pointer shrink-0"
                       >
                         Listo
                       </button>

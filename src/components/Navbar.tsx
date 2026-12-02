@@ -87,7 +87,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   }, []);
 
   const navLinks = [
-    { label: 'El Departamento & Fotos', href: '#departamento' },
+    { label: 'Los Deptos & Fotos', href: '#departamento' },
     { label: 'Comodidades', href: '#comodidades' },
     { label: 'Tarifas & Condiciones', href: '#tarifas' },
     { label: 'Alianzas y Descuentos', href: '#alianzas' },
