@@ -352,19 +352,50 @@ app.post('/api/send-confirmation-email', (req, res) => {
 });
 
 // Host movement notification endpoint (new booking or abandoned booking -> rodrigosanz9@gmail.com)
-app.post('/api/notify-host', (req, res) => {
+app.post('/api/notify-host', async (req, res) => {
   try {
-    const { reservation, eventType, targetEmail } = req.body || {};
+    const { reservation, eventType, targetEmail, subject, payload } = req.body || {};
     if (!reservation) {
       return res.status(400).json({ error: 'Faltan datos de la reserva' });
     }
-    const label = eventType === 'reserva_abandonada' ? 'RESERVA ABANDONADA' : 'NUEVA SOLICITUD DE RESERVA';
+    const destination = targetEmail || process.env.HOST_ALERT_EMAIL || 'rodrigosanz9@gmail.com';
+    const label =
+      eventType === 'prueba_alerta'
+        ? 'EMAIL DE PRUEBA'
+        : eventType === 'reserva_abandonada'
+        ? 'RESERVA ABANDONADA'
+        : 'NUEVA SOLICITUD DE RESERVA';
     console.log(
-      `[NOTIFICACIÓN ANFITRIÓN -> ${targetEmail || 'rodrigosanz9@gmail.com'}] ${label} | Código: ${reservation.code} | Depto: ${reservation.departmentLabel || reservation.department || 'N/A'} | Huésped: ${reservation.guestName} | Fechas: ${reservation.checkIn} al ${reservation.checkOut}`
+      `[NOTIFICACIÓN ANFITRIÓN -> ${destination}] ${label} | Código: ${reservation.code} | Depto: ${reservation.departmentLabel || reservation.department || 'N/A'} | Huésped: ${reservation.guestName} | Fechas: ${reservation.checkIn} al ${reservation.checkOut}`
     );
+
+    let deliveredViaBackend = false;
+    const resendKey = process.env.RESEND_API_KEY;
+    if (resendKey) {
+      const rows = Object.entries(payload || {})
+        .filter(([k]) => !k.startsWith('_') && k !== 'email')
+        .map(([k, v]) => `<tr><td style="padding:6px 10px;border:1px solid #e2e8f0;font-weight:bold;">${k}</td><td style="padding:6px 10px;border:1px solid #e2e8f0;">${String(v)}</td></tr>`)
+        .join('');
+      const resendRes = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${resendKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: 'Pasaje Montes Alertas <onboarding@resend.dev>',
+          to: [destination],
+          subject: subject || `${label} (${reservation.code}) - Pasaje Montes`,
+          html: `<div style="font-family:sans-serif"><h2>${label}</h2><table style="border-collapse:collapse">${rows}</table></div>`,
+        }),
+      });
+      deliveredViaBackend = resendRes.ok;
+    }
+
     res.json({
       success: true,
-      targetEmail: targetEmail || 'rodrigosanz9@gmail.com',
+      deliveredViaBackend,
+      targetEmail: destination,
       eventType,
       code: reservation.code,
       timestamp: new Date().toISOString(),

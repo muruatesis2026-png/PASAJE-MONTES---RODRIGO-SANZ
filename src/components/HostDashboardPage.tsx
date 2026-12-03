@@ -69,6 +69,7 @@ import {
   MapPin,
   Building2,
   Minus,
+  Send,
 } from 'lucide-react';
 
 interface HostDashboardPageProps {
@@ -335,6 +336,18 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
   const [editPrice4Guests, setEditPrice4Guests] = useState(58000);
   const [editPin, setEditPin] = useState('2026');
   const [editDiscount, setEditDiscount] = useState(12);
+  const [editAlertEmail, setEditAlertEmail] = useState('rodrigosanz9@gmail.com');
+  const [editAlertEmailsEnabled, setEditAlertEmailsEnabled] = useState(true);
+  const [editEmailWebhookUrl, setEditEmailWebhookUrl] = useState('');
+  const [savingEmailConfig, setSavingEmailConfig] = useState(false);
+  const [testingEmailAlert, setTestingEmailAlert] = useState(false);
+  const [emailTestResult, setEmailTestResult] = useState<{
+    ok: boolean;
+    needsActivation?: boolean;
+    message: string;
+  } | null>(null);
+  const [showAppsScriptGuide, setShowAppsScriptGuide] = useState(false);
+  const [copiedAppsScript, setCopiedAppsScript] = useState(false);
 
   // Date blocking input range
   const [blockRangeStart, setBlockRangeStart] = useState('');
@@ -371,6 +384,9 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
         setEditPrice4Guests(setts.price4Guests ?? Math.round(setts.baseNightPrice * 1.3));
         setEditPin(setts.hostPin);
         setEditDiscount(setts.discountPercentage);
+        setEditAlertEmail(setts.alertEmail || 'rodrigosanz9@gmail.com');
+        setEditAlertEmailsEnabled(setts.alertEmailsEnabled !== undefined ? Boolean(setts.alertEmailsEnabled) : true);
+        setEditEmailWebhookUrl(setts.emailWebhookUrl || '');
         if (setts.coupons && Array.isArray(setts.coupons)) {
           setCoupons(setts.coupons);
         } else {
@@ -608,6 +624,45 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
     } catch (err) {
       console.error(err);
       showTemporaryNotice('Error al guardar la configuración.');
+    }
+  };
+
+  const handleSaveEmailAlerts = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanEmail = editAlertEmail.trim() || 'rodrigosanz9@gmail.com';
+    setSavingEmailConfig(true);
+    try {
+      const updated = await api.updateSettings({
+        alertEmail: cleanEmail,
+        alertEmailsEnabled: editAlertEmailsEnabled,
+        emailWebhookUrl: editEmailWebhookUrl.trim(),
+      });
+      setSettings(updated);
+      setEditAlertEmail(updated.alertEmail || cleanEmail);
+      showTemporaryNotice(`✓ Alertas por email configuradas para ${cleanEmail}.`);
+      api.getActivityLogs().then(setActivityLogs).catch(() => {});
+    } catch (err) {
+      console.error(err);
+      showTemporaryNotice('Error al guardar la configuración de alertas por email.');
+    } finally {
+      setSavingEmailConfig(false);
+    }
+  };
+
+  const handleTestEmailAlert = async () => {
+    const cleanEmail = editAlertEmail.trim() || 'rodrigosanz9@gmail.com';
+    setTestingEmailAlert(true);
+    setEmailTestResult(null);
+    try {
+      const result = await api.sendTestAlertEmail(cleanEmail, editEmailWebhookUrl.trim());
+      setEmailTestResult(result);
+    } catch {
+      setEmailTestResult({
+        ok: false,
+        message: `No se pudo enviar el email de prueba a ${cleanEmail}. Verificá tu conexión e intentá nuevamente.`,
+      });
+    } finally {
+      setTestingEmailAlert(false);
     }
   };
 
@@ -3618,6 +3673,188 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
                 </button>
               </div>
             </form>
+
+            {/* SECCIÓN DEDICADA: ALERTAS POR EMAIL A GMAIL (NUEVAS RESERVAS Y ABANDONOS) */}
+            <div className="pt-6 border-t border-slate-200/80 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center shrink-0">
+                    <Mail className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-lg font-bold text-slate-900">
+                      Alertas por Email a Gmail (Reservas y Abandonos)
+                    </h3>
+                    <p className="text-xs text-slate-500">
+                      Cada vez que un cliente confirma o abandona una reserva en el Paso 2, además de guardarse en la Base de Datos, se envía un aviso inmediato a tu casilla.
+                    </p>
+                  </div>
+                </div>
+                <span
+                  className={`self-start sm:self-center text-[11px] font-bold px-2.5 py-1 rounded-full border ${
+                    editAlertEmailsEnabled
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      : 'bg-slate-100 text-slate-500 border-slate-200'
+                  }`}
+                >
+                  {editAlertEmailsEnabled ? 'Alertas Activas' : 'Alertas Pausadas'}
+                </span>
+              </div>
+
+              <form onSubmit={handleSaveEmailAlerts} className="p-4 rounded-2xl bg-sky-50/50 border border-sky-200/80 space-y-3.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      Correo Gmail de destino para alertas *
+                    </label>
+                    <input
+                      type="email"
+                      required
+                      value={editAlertEmail}
+                      onChange={(e) => setEditAlertEmail(e.target.value)}
+                      placeholder="rodrigosanz9@gmail.com"
+                      className="w-full px-3 py-2 text-xs font-bold text-slate-900 border border-sky-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500"
+                    />
+                  </div>
+
+                  <div className="flex items-end">
+                    <label className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white border border-sky-200 cursor-pointer">
+                      <span className="text-xs font-bold text-slate-700">
+                        Enviar alertas automáticas al instante
+                      </span>
+                      <input
+                        type="checkbox"
+                        checked={editAlertEmailsEnabled}
+                        onChange={(e) => setEditAlertEmailsEnabled(e.target.checked)}
+                        className="w-4 h-4 accent-[#4D7080] cursor-pointer"
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                {/* Aviso importante sobre primera activación de FormSubmit */}
+                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 space-y-1">
+                  <p className="font-bold flex items-center gap-1.5">
+                    <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                    <span>Importante para recibir correos sin demoras en Gmail:</span>
+                  </p>
+                  <p className="text-[11px] text-amber-900 leading-relaxed">
+                    El servicio gratuito de envío web requiere que hagas clic <strong>una única vez</strong> en el botón <strong>&quot;Activate Form&quot;</strong> del correo de verificación que llega a <strong>{editAlertEmail || 'rodrigosanz9@gmail.com'}</strong> (revisá Recibidos, Promociones o Spam). Hacé clic en <strong>&quot;Enviar Email de Prueba / Activar&quot;</strong> abajo para dispararlo o comprobar que ya está activo.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={handleTestEmailAlert}
+                    disabled={testingEmailAlert}
+                    className="px-4 py-2 bg-white hover:bg-sky-100 text-sky-900 border border-sky-300 font-bold text-xs rounded-xl transition-colors flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>{testingEmailAlert ? 'Enviando prueba...' : 'Enviar Email de Prueba / Activar'}</span>
+                  </button>
+
+                  <button
+                    type="submit"
+                    disabled={savingEmailConfig}
+                    className="px-5 py-2 bg-[#4D7080] hover:bg-[#375663] text-white font-bold text-xs rounded-xl shadow transition-colors flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                  >
+                    <Save className="w-3.5 h-3.5" />
+                    <span>{savingEmailConfig ? 'Guardando...' : 'Guardar Alertas de Email'}</span>
+                  </button>
+                </div>
+
+                {emailTestResult && (
+                  <div
+                    className={`p-3 rounded-xl border text-xs flex items-start gap-2 ${
+                      emailTestResult.ok
+                        ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                        : emailTestResult.needsActivation
+                        ? 'bg-amber-50 border-amber-300 text-amber-950'
+                        : 'bg-red-50 border-red-200 text-red-900'
+                    }`}
+                  >
+                    {emailTestResult.ok ? (
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                    ) : (
+                      <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                    )}
+                    <div>
+                      <p className="font-bold">
+                        {emailTestResult.ok
+                          ? '¡Envío verificado correctamente!'
+                          : emailTestResult.needsActivation
+                          ? 'Activación única requerida en tu Gmail'
+                          : 'Resultado de la prueba'}
+                      </p>
+                      <p className="text-[11px] mt-0.5">{emailTestResult.message}</p>
+                    </div>
+                  </div>
+                )}
+
+                {/* Opción alternativa 100% propia con Google Apps Script */}
+                <div className="pt-2 border-t border-sky-200/70">
+                  <button
+                    type="button"
+                    onClick={() => setShowAppsScriptGuide((v) => !v)}
+                    className="text-[11px] font-bold text-sky-800 hover:text-sky-950 underline cursor-pointer"
+                  >
+                    {showAppsScriptGuide
+                      ? 'Ocultar opción avanzada: envío directo desde tu cuenta Gmail (Google Apps Script)'
+                      : 'Opción avanzada (opcional): enviar directo desde tu propia cuenta Gmail con Google Apps Script'}
+                  </button>
+
+                  {showAppsScriptGuide && (
+                    <div className="mt-2.5 p-3 rounded-xl bg-white border border-slate-200 space-y-2.5 text-[11px] text-slate-700">
+                      <p className="leading-relaxed">
+                        Si preferís no depender de servicios externos y querés que los correos salgan <strong>directamente desde tu Gmail</strong> sin límite ni activaciones:
+                        1) Entrá a <strong>script.google.com</strong> con <strong>rodrigosanz9@gmail.com</strong>, creá un proyecto nuevo y pegá este código;
+                        2) Tocá <strong>Implementar → Nueva implementación → Aplicación web</strong> (acceso: <em>Cualquier persona</em>) y pegá aquí la URL obtenida:
+                      </p>
+
+                      <div className="relative bg-slate-900 text-emerald-300 rounded-lg p-2.5 font-mono text-[10px] overflow-x-auto">
+                        <pre className="whitespace-pre-wrap">{`function doPost(e) {
+  var d = JSON.parse(e.postData.contents);
+  var body = Object.keys(d.payload || {})
+    .filter(function(k){ return k.charAt(0) !== '_' && k !== 'email'; })
+    .map(function(k){ return k + ': ' + d.payload[k]; })
+    .join('\\n');
+  MailApp.sendEmail(d.targetEmail || 'rodrigosanz9@gmail.com', d.subject, body);
+  return ContentService.createTextOutput(JSON.stringify({ok:true})).setMimeType(ContentService.MimeType.JSON);
+}`}</pre>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard.writeText(
+                              `function doPost(e) {\n  var d = JSON.parse(e.postData.contents);\n  var body = Object.keys(d.payload || {})\n    .filter(function(k){ return k.charAt(0) !== '_' && k !== 'email'; })\n    .map(function(k){ return k + ': ' + d.payload[k]; })\n    .join('\\n');\n  MailApp.sendEmail(d.targetEmail || 'rodrigosanz9@gmail.com', d.subject, body);\n  return ContentService.createTextOutput(JSON.stringify({ok:true})).setMimeType(ContentService.MimeType.JSON);\n}`
+                            );
+                            setCopiedAppsScript(true);
+                            setTimeout(() => setCopiedAppsScript(false), 2500);
+                          }}
+                          className="mt-2 inline-flex items-center gap-1 px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-sans font-bold text-[10px] cursor-pointer"
+                        >
+                          {copiedAppsScript ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                          <span>{copiedAppsScript ? 'Código copiado' : 'Copiar código Apps Script'}</span>
+                        </button>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                          URL de Web App de Google Apps Script (opcional)
+                        </label>
+                        <input
+                          type="url"
+                          value={editEmailWebhookUrl}
+                          onChange={(e) => setEditEmailWebhookUrl(e.target.value)}
+                          placeholder="https://script.google.com/macros/s/.../exec"
+                          className="w-full px-3 py-1.5 text-xs font-mono border border-slate-300 rounded-lg bg-slate-50 focus:bg-white"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </form>
+            </div>
 
             {/* SECCIÓN DEDICADA: GESTIÓN DE CUPONES DE DESCUENTO */}
             <div className="pt-6 border-t border-slate-200/80 space-y-4">

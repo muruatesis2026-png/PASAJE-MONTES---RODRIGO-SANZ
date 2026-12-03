@@ -96,6 +96,9 @@ export interface HostSettings {
   promoBanner: PromoBannerConfig;
   coupons?: DiscountCoupon[];
   partnerships?: CommercialPartnership[];
+  alertEmail?: string;
+  alertEmailsEnabled?: boolean;
+  emailWebhookUrl?: string;
 }
 
 export function getPricePerNightForGuests(settings?: HostSettings | null, payingGuestsCount: number = 2): number {
@@ -455,6 +458,9 @@ export const api = {
             ...DEFAULT_PROMO_BANNER,
             ...(data.promoBanner || {}),
           },
+          alertEmail: data.alertEmail || 'rodrigosanz9@gmail.com',
+          alertEmailsEnabled: data.alertEmailsEnabled !== undefined ? Boolean(data.alertEmailsEnabled) : true,
+          emailWebhookUrl: data.emailWebhookUrl || '',
         };
         localStorage.setItem(SETTINGS_KEY, JSON.stringify(merged));
         return merged;
@@ -472,6 +478,9 @@ export const api = {
           coupons: DEFAULT_COUPONS,
           partnerships: DEFAULT_PARTNERSHIPS,
           promoBanner: DEFAULT_PROMO_BANNER,
+          alertEmail: 'rodrigosanz9@gmail.com',
+          alertEmailsEnabled: true,
+          emailWebhookUrl: '',
         };
         await setDoc(doc(db, 'settings', 'hostConfig'), defaultDoc);
         localStorage.setItem(SETTINGS_KEY, JSON.stringify(defaultDoc));
@@ -517,6 +526,9 @@ export const api = {
       coupons: DEFAULT_COUPONS,
       partnerships: DEFAULT_PARTNERSHIPS,
       promoBanner: DEFAULT_PROMO_BANNER,
+      alertEmail: 'rodrigosanz9@gmail.com',
+      alertEmailsEnabled: true,
+      emailWebhookUrl: '',
     };
   },
 
@@ -556,6 +568,15 @@ export const api = {
       } else if (settings.promoBanner) {
         logTitle = `Barra superior de promociones modificada`;
         logDetails = `Mensaje: "${settings.promoBanner.badge}: ${settings.promoBanner.text}"`;
+      } else if (
+        settings.alertEmail !== undefined ||
+        settings.alertEmailsEnabled !== undefined ||
+        settings.emailWebhookUrl !== undefined
+      ) {
+        logTitle = `Configuración de alertas por email actualizada`;
+        logDetails = `Destino: ${updated.alertEmail || 'rodrigosanz9@gmail.com'} | Estado: ${
+          updated.alertEmailsEnabled === false ? 'Desactivadas' : 'Activas'
+        }${updated.emailWebhookUrl ? ' | Con Webhook propio (Apps Script)' : ''}`;
       }
 
       const isTariffUpdate =
@@ -685,9 +706,39 @@ export const api = {
 
   async notifyHostMovement(
     reservation: Reservation,
-    eventType: 'nueva_reserva' | 'reserva_abandonada'
-  ): Promise<void> {
-    const targetEmail = 'rodrigosanz9@gmail.com';
+    eventType: 'nueva_reserva' | 'reserva_abandonada' | 'prueba_alerta',
+    options?: {
+      alertEmail?: string;
+      webhookUrl?: string;
+      enabled?: boolean;
+    }
+  ): Promise<{ ok: boolean; needsActivation?: boolean; message: string }> {
+    let targetEmail = options?.alertEmail?.trim() || '';
+    let webhookUrl = options?.webhookUrl?.trim() || '';
+    let enabled = options?.enabled;
+
+    if (!targetEmail || enabled === undefined) {
+      try {
+        const localRaw = localStorage.getItem(SETTINGS_KEY);
+        if (localRaw) {
+          const parsed = JSON.parse(localRaw) as Partial<HostSettings>;
+          if (!targetEmail && parsed.alertEmail) targetEmail = parsed.alertEmail.trim();
+          if (!webhookUrl && parsed.emailWebhookUrl) webhookUrl = parsed.emailWebhookUrl.trim();
+          if (enabled === undefined && parsed.alertEmailsEnabled !== undefined) {
+            enabled = parsed.alertEmailsEnabled;
+          }
+        }
+      } catch {
+        // ignore storage errors
+      }
+    }
+
+    if (!targetEmail) targetEmail = 'rodrigosanz9@gmail.com';
+    if (enabled === false && eventType !== 'prueba_alerta') {
+      return { ok: false, message: 'Alertas por email desactivadas en Configuración.' };
+    }
+
+    const isTest = eventType === 'prueba_alerta';
     const isAbandoned = eventType === 'reserva_abandonada';
     const deptText =
       reservation.departmentLabel ||
@@ -705,15 +756,28 @@ export const api = {
 
     const formatArs = (n: number) => `$${Number(n || 0).toLocaleString('es-AR')}`;
 
-    const subject = isAbandoned
+    const subject = isTest
+      ? `✅ Prueba de Alertas por Email | Pasaje Montes`
+      : isAbandoned
       ? `🟡 Reserva Abandonada (${reservation.code}) - ${reservation.department === 'dpto2' ? 'DPTO 2' : 'DPTO 1'} | Pasaje Montes`
       : `🟢 Nueva Solicitud de Reserva (${reservation.code}) - ${reservation.department === 'dpto2' ? 'DPTO 2' : 'DPTO 1'} | Pasaje Montes`;
+
+    const replyToEmail =
+      reservation.guestEmail && reservation.guestEmail.includes('@') && !reservation.guestEmail.includes('manual@')
+        ? reservation.guestEmail
+        : targetEmail;
 
     const payload = {
       _subject: subject,
       _template: 'table',
       _captcha: 'false',
-      Evento: isAbandoned ? 'ABANDONO DE RESERVA (en Paso 2)' : 'CONFIRMACIÓN DE SOLICITUD DE RESERVA',
+      _replyto: replyToEmail,
+      email: replyToEmail,
+      Evento: isTest
+        ? 'EMAIL DE PRUEBA DESDE PANEL DE ANFITRIÓN'
+        : isAbandoned
+        ? 'ABANDONO DE RESERVA (en Paso 2)'
+        : 'CONFIRMACIÓN DE SOLICITUD DE RESERVA',
       Codigo: reservation.code,
       Departamento: deptText,
       Huesped: reservation.guestName,
@@ -735,25 +799,167 @@ export const api = {
       Fecha_Hora_Movimiento: new Date().toLocaleString('es-AR'),
     };
 
-    // Dispara en paralelo al servicio de email (funciona directo desde GitHub Pages) y al backend local si existe
-    await Promise.allSettled([
-      fetch(`https://formsubmit.co/ajax/${targetEmail}`, {
+    let delivered = false;
+    let needsActivation = false;
+    let responseMessage = '';
+
+    const tasks: Promise<void>[] = [];
+
+    // 1) FormSubmit directo a Gmail (funciona desde GitHub Pages sin servidor)
+    tasks.push(
+      fetch(`https://formsubmit.co/ajax/${encodeURIComponent(targetEmail)}`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Accept: 'application/json',
         },
         body: JSON.stringify(payload),
-      }),
+      })
+        .then(async (res) => {
+          const data = await res.json().catch(() => ({}));
+          const rawMsg = String(data?.message || '');
+          const isSuccessFlag = data?.success === true || data?.success === 'true';
+          if (/activat/i.test(rawMsg)) {
+            needsActivation = true;
+            responseMessage = `Falta activar el correo ${targetEmail} una sola vez desde el email de verificación enviado por FormSubmit ("Activate Form").`;
+          } else if (res.ok && isSuccessFlag) {
+            delivered = true;
+            responseMessage = `Email enviado correctamente a ${targetEmail}.`;
+          } else if (!responseMessage) {
+            responseMessage = rawMsg || `Respuesta HTTP ${res.status} del servicio de email.`;
+          }
+        })
+        .catch(() => {
+          // handled below
+        })
+    );
+
+    // 2) Webhook propio opcional (Google Apps Script Web App conectado directo al Gmail de Rodrigo)
+    if (webhookUrl && /^https?:\/\//i.test(webhookUrl)) {
+      tasks.push(
+        fetch(webhookUrl, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: {
+            'Content-Type': 'text/plain;charset=utf-8',
+          },
+          body: JSON.stringify({
+            targetEmail,
+            subject,
+            eventType,
+            reservation,
+            payload,
+          }),
+        })
+          .then(() => {
+            delivered = true;
+            if (!responseMessage) {
+              responseMessage = `Notificación enviada vía Webhook directo de Gmail a ${targetEmail}.`;
+            }
+          })
+          .catch(() => {
+            // ignore webhook error if FormSubmit succeeds
+          })
+      );
+    }
+
+    // 3) Backend proxy local (/api/notify-host) si está corriendo server.ts
+    tasks.push(
       fetch('/api/notify-host', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'Cache-Control': 'no-cache',
         },
-        body: JSON.stringify({ reservation, eventType, targetEmail }),
-      }),
-    ]);
+        body: JSON.stringify({ reservation, eventType, targetEmail, subject, payload }),
+      })
+        .then(async (res) => {
+          if (res.ok) {
+            const data = await res.json().catch(() => ({}));
+            if (data?.deliveredViaBackend) {
+              delivered = true;
+              responseMessage = `Email enviado por servidor a ${targetEmail}.`;
+            }
+          }
+        })
+        .catch(() => {
+          // expected when hosted statically on GitHub Pages
+        })
+    );
+
+    await Promise.allSettled(tasks);
+
+    if (!isTest) {
+      this.logActivity({
+        id: `log-email-${Date.now()}`,
+        action: 'general',
+        title: needsActivation
+          ? `Alerta de email pendiente de activación (${targetEmail})`
+          : delivered
+          ? `Alerta enviada por email a ${targetEmail}`
+          : `Intento de alerta por email a ${targetEmail}`,
+        details: `${
+          isAbandoned ? 'Abandono de reserva' : 'Nueva solicitud'
+        } ${reservation.code} (${reservation.guestName}). ${
+          responseMessage || 'Disparo automático completado.'
+        }`,
+        performedBy: 'Sistema de Alertas Gmail',
+        timestamp: new Date().toISOString(),
+        type: needsActivation ? 'warning' : delivered ? 'success' : 'info',
+      }).catch(() => {});
+    }
+
+    return {
+      ok: delivered && !needsActivation,
+      needsActivation,
+      message:
+        responseMessage ||
+        (delivered
+          ? `Notificación enviada a ${targetEmail}.`
+          : `No se pudo confirmar la entrega inmediata a ${targetEmail}. Verificá tu conexión o la activación en Gmail.`),
+    };
+  },
+
+  async sendTestAlertEmail(
+    alertEmail?: string,
+    webhookUrl?: string
+  ): Promise<{ ok: boolean; needsActivation?: boolean; message: string }> {
+    const sampleReservation: Reservation = {
+      id: `test-${Date.now()}`,
+      code: 'PM-TEST',
+      guestName: 'Reserva de Prueba (Verificación Gmail)',
+      guestEmail: alertEmail || 'rodrigosanz9@gmail.com',
+      guestPhone: '+54 9 3549 52-4627',
+      guestDni: '00.000.000',
+      guestOrigin: 'Cruz del Eje, Córdoba',
+      stayReason: 'Verificación de alertas automáticas',
+      checkIn: new Date().toISOString().split('T')[0],
+      checkOut: new Date(Date.now() + 86400000 * 2).toISOString().split('T')[0],
+      nights: 2,
+      guestsCount: 2,
+      department: 'dpto1',
+      departmentLabel: 'DPTO 1 (3 personas máximo)',
+      adultsCount: 2,
+      minorsCount: 0,
+      infantsCount: 0,
+      estimatedArrival: '16:00 hs',
+      specialRequests: 'Prueba enviada desde el Panel de Anfitrión para verificar alertas en Gmail.',
+      pricePerNight: 45000,
+      subtotal: 90000,
+      discountAmount: 0,
+      discountPercentage: 0,
+      totalPrice: 90000,
+      depositAmount: 45000,
+      balanceDue: 45000,
+      status: 'pendiente_sena',
+      createdAt: new Date().toISOString(),
+    };
+
+    return this.notifyHostMovement(sampleReservation, 'prueba_alerta', {
+      alertEmail,
+      webhookUrl,
+      enabled: true,
+    });
   },
 
   async checkHealth(): Promise<boolean> {

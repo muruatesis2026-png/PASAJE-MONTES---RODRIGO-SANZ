@@ -313,7 +313,14 @@ export const BookingSystem: React.FC<BookingSystemProps> = ({
     try {
       const newReservation = buildReservationPayload('pendiente_sena');
       const savedReservation = await api.createReservation(newReservation);
-      api.notifyHostMovement(savedReservation, 'nueva_reserva').catch(() => {});
+      await Promise.race([
+        api.notifyHostMovement(savedReservation, 'nueva_reserva', {
+          alertEmail: hostSettings.alertEmail,
+          webhookUrl: hostSettings.emailWebhookUrl,
+          enabled: hostSettings.alertEmailsEnabled,
+        }),
+        new Promise((resolve) => setTimeout(resolve, 3500)),
+      ]).catch(() => {});
 
       setConfirmedReservation(savedReservation);
       onReservationCreated(savedReservation);
@@ -339,7 +346,14 @@ export const BookingSystem: React.FC<BookingSystemProps> = ({
     try {
       const abandonedRes = buildReservationPayload('abandonada');
       const savedAbandoned = await api.createReservation(abandonedRes);
-      api.notifyHostMovement(savedAbandoned, 'reserva_abandonada').catch(() => {});
+      await Promise.race([
+        api.notifyHostMovement(savedAbandoned, 'reserva_abandonada', {
+          alertEmail: hostSettings.alertEmail,
+          webhookUrl: hostSettings.emailWebhookUrl,
+          enabled: hostSettings.alertEmailsEnabled,
+        }),
+        new Promise((resolve) => setTimeout(resolve, 3500)),
+      ]).catch(() => {});
 
       onReservationCreated(savedAbandoned);
       setFormError(null);
