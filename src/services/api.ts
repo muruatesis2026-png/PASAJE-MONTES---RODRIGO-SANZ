@@ -99,6 +99,7 @@ export interface HostSettings {
   alertEmail?: string;
   alertEmailsEnabled?: boolean;
   emailWebhookUrl?: string;
+  alertEmailV2?: boolean;
 }
 
 export function getPricePerNightForGuests(settings?: HostSettings | null, payingGuestsCount: number = 2): number {
@@ -443,25 +444,43 @@ export const api = {
           data.baseNightPrice !== undefined && data.baseNightPrice !== null && Number.isFinite(Number(data.baseNightPrice))
             ? Math.max(0, Number(data.baseNightPrice))
             : 45000;
-        const merged: HostSettings = {
-          baseNightPrice: base,
-          price1Guest: data.price1Guest !== undefined && data.price1Guest !== null ? Math.max(0, Number(data.price1Guest)) : (base > 5000 ? base - 5000 : base),
-          price2Guests: data.price2Guests !== undefined && data.price2Guests !== null ? Math.max(0, Number(data.price2Guests)) : base,
-          price3Guests: data.price3Guests !== undefined && data.price3Guests !== null ? Math.max(0, Number(data.price3Guests)) : Math.round(base * 1.15),
-          price4Guests: data.price4Guests !== undefined && data.price4Guests !== null ? Math.max(0, Number(data.price4Guests)) : Math.round(base * 1.3),
-          hostPin: data.hostPin ?? '2026',
-          blockedDates: data.blockedDates ?? [],
-          discountPercentage: data.discountPercentage ?? 12,
-          coupons: data.coupons || DEFAULT_COUPONS,
-          partnerships: Array.isArray(data.partnerships) ? data.partnerships : DEFAULT_PARTNERSHIPS,
-          promoBanner: {
-            ...DEFAULT_PROMO_BANNER,
-            ...(data.promoBanner || {}),
-          },
-          alertEmail: data.alertEmail || 'rodrigosanz9@gmail.com',
-          alertEmailsEnabled: data.alertEmailsEnabled !== undefined ? Boolean(data.alertEmailsEnabled) : true,
-          emailWebhookUrl: data.emailWebhookUrl || '',
-        };
+          const rawAlertEmail = typeof data.alertEmail === 'string' ? data.alertEmail.trim() : '';
+          const shouldMigrateOldEmail =
+            !data.alertEmailV2 &&
+            (!rawAlertEmail || rawAlertEmail.toLowerCase() === 'rodrigosanz9@gmail.com');
+          const resolvedAlertEmail = shouldMigrateOldEmail
+            ? 'alojamientopasajemontes@gmail.com'
+            : rawAlertEmail || 'alojamientopasajemontes@gmail.com';
+
+          if (shouldMigrateOldEmail) {
+            setDoc(
+              doc(db, 'settings', 'hostConfig'),
+              { alertEmail: 'alojamientopasajemontes@gmail.com', alertEmailV2: true },
+              { merge: true }
+            ).catch(() => {});
+          }
+
+          const merged: HostSettings = {
+            ...({} as HostSettings),
+            baseNightPrice: base,
+            price1Guest: data.price1Guest !== undefined && data.price1Guest !== null ? Math.max(0, Number(data.price1Guest)) : (base > 5000 ? base - 5000 : base),
+            price2Guests: data.price2Guests !== undefined && data.price2Guests !== null ? Math.max(0, Number(data.price2Guests)) : base,
+            price3Guests: data.price3Guests !== undefined && data.price3Guests !== null ? Math.max(0, Number(data.price3Guests)) : Math.round(base * 1.15),
+            price4Guests: data.price4Guests !== undefined && data.price4Guests !== null ? Math.max(0, Number(data.price4Guests)) : Math.round(base * 1.3),
+            hostPin: data.hostPin ?? '2026',
+            blockedDates: data.blockedDates ?? [],
+            discountPercentage: data.discountPercentage ?? 12,
+            coupons: data.coupons || DEFAULT_COUPONS,
+            partnerships: Array.isArray(data.partnerships) ? data.partnerships : DEFAULT_PARTNERSHIPS,
+            promoBanner: {
+              ...DEFAULT_PROMO_BANNER,
+              ...(data.promoBanner || {}),
+            },
+            alertEmail: resolvedAlertEmail,
+            alertEmailsEnabled: data.alertEmailsEnabled !== undefined ? Boolean(data.alertEmailsEnabled) : true,
+            emailWebhookUrl: data.emailWebhookUrl || '',
+            alertEmailV2: true,
+          };
         localStorage.setItem(SETTINGS_KEY, JSON.stringify(merged));
         return merged;
       } else {
@@ -478,9 +497,10 @@ export const api = {
           coupons: DEFAULT_COUPONS,
           partnerships: DEFAULT_PARTNERSHIPS,
           promoBanner: DEFAULT_PROMO_BANNER,
-          alertEmail: 'rodrigosanz9@gmail.com',
+          alertEmail: 'alojamientopasajemontes@gmail.com',
           alertEmailsEnabled: true,
           emailWebhookUrl: '',
+          alertEmailV2: true,
         };
         await setDoc(doc(db, 'settings', 'hostConfig'), defaultDoc);
         localStorage.setItem(SETTINGS_KEY, JSON.stringify(defaultDoc));
@@ -508,7 +528,13 @@ export const api = {
     const local = localStorage.getItem(SETTINGS_KEY);
     if (local) {
       try {
-        return JSON.parse(local);
+        const parsedLocal = JSON.parse(local) as HostSettings;
+        if (!parsedLocal.alertEmailV2 && parsedLocal.alertEmail?.toLowerCase() === 'rodrigosanz9@gmail.com') {
+          parsedLocal.alertEmail = 'alojamientopasajemontes@gmail.com';
+          parsedLocal.alertEmailV2 = true;
+          localStorage.setItem(SETTINGS_KEY, JSON.stringify(parsedLocal));
+        }
+        return parsedLocal;
       } catch {
         // use default
       }
@@ -526,9 +552,10 @@ export const api = {
       coupons: DEFAULT_COUPONS,
       partnerships: DEFAULT_PARTNERSHIPS,
       promoBanner: DEFAULT_PROMO_BANNER,
-      alertEmail: 'rodrigosanz9@gmail.com',
+      alertEmail: 'alojamientopasajemontes@gmail.com',
       alertEmailsEnabled: true,
       emailWebhookUrl: '',
+      alertEmailV2: true,
     };
   },
 
@@ -574,7 +601,7 @@ export const api = {
         settings.emailWebhookUrl !== undefined
       ) {
         logTitle = `Configuración de alertas por email actualizada`;
-        logDetails = `Destino: ${updated.alertEmail || 'rodrigosanz9@gmail.com'} | Estado: ${
+        logDetails = `Destino: ${updated.alertEmail || 'alojamientopasajemontes@gmail.com'} | Estado: ${
           updated.alertEmailsEnabled === false ? 'Desactivadas' : 'Activas'
         }${updated.emailWebhookUrl ? ' | Con Webhook propio (Apps Script)' : ''}`;
       }
@@ -722,7 +749,12 @@ export const api = {
         const localRaw = localStorage.getItem(SETTINGS_KEY);
         if (localRaw) {
           const parsed = JSON.parse(localRaw) as Partial<HostSettings>;
-          if (!targetEmail && parsed.alertEmail) targetEmail = parsed.alertEmail.trim();
+          if (!targetEmail && parsed.alertEmail) {
+            targetEmail =
+              !parsed.alertEmailV2 && parsed.alertEmail.trim().toLowerCase() === 'rodrigosanz9@gmail.com'
+                ? 'alojamientopasajemontes@gmail.com'
+                : parsed.alertEmail.trim();
+          }
           if (!webhookUrl && parsed.emailWebhookUrl) webhookUrl = parsed.emailWebhookUrl.trim();
           if (enabled === undefined && parsed.alertEmailsEnabled !== undefined) {
             enabled = parsed.alertEmailsEnabled;
@@ -733,7 +765,7 @@ export const api = {
       }
     }
 
-    if (!targetEmail) targetEmail = 'rodrigosanz9@gmail.com';
+    if (!targetEmail) targetEmail = 'alojamientopasajemontes@gmail.com';
     if (enabled === false && eventType !== 'prueba_alerta') {
       return { ok: false, message: 'Alertas por email desactivadas en Configuración.' };
     }
@@ -928,7 +960,7 @@ export const api = {
       id: `test-${Date.now()}`,
       code: 'PM-TEST',
       guestName: 'Reserva de Prueba (Verificación Gmail)',
-      guestEmail: alertEmail || 'rodrigosanz9@gmail.com',
+      guestEmail: alertEmail || 'alojamientopasajemontes@gmail.com',
       guestPhone: '+54 9 3549 52-4627',
       guestDni: '00.000.000',
       guestOrigin: 'Cruz del Eje, Córdoba',

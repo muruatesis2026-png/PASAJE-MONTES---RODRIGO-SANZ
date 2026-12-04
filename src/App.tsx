@@ -50,6 +50,9 @@ export default function App() {
     discountPercentage: 12,
     coupons: DEFAULT_COUPONS,
     promoBanner: DEFAULT_PROMO_BANNER,
+    alertEmail: 'alojamientopasajemontes@gmail.com',
+    alertEmailsEnabled: true,
+    emailWebhookUrl: '',
   });
 
   // Persistent reservations database loaded from backend API

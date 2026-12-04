@@ -351,14 +351,14 @@ app.post('/api/send-confirmation-email', (req, res) => {
   }
 });
 
-// Host movement notification endpoint (new booking or abandoned booking -> rodrigosanz9@gmail.com)
+// Host movement notification endpoint (new booking or abandoned booking -> alojamientopasajemontes@gmail.com)
 app.post('/api/notify-host', async (req, res) => {
   try {
     const { reservation, eventType, targetEmail, subject, payload } = req.body || {};
     if (!reservation) {
       return res.status(400).json({ error: 'Faltan datos de la reserva' });
     }
-    const destination = targetEmail || process.env.HOST_ALERT_EMAIL || 'rodrigosanz9@gmail.com';
+    const destination = targetEmail || process.env.HOST_ALERT_EMAIL || 'alojamientopasajemontes@gmail.com';
     const label =
       eventType === 'prueba_alerta'
         ? 'EMAIL DE PRUEBA'

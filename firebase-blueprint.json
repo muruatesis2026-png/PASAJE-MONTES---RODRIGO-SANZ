@@ -57,7 +57,10 @@
         "blockedDates": { "type": "array", "items": { "type": "string" } },
         "coupons": { "type": "array" },
         "promoBanner": { "type": "object" },
-        "partnerships": { "type": "array" }
+        "partnerships": { "type": "array" },
+        "alertEmail": { "type": "string" },
+        "alertEmailsEnabled": { "type": "boolean" },
+        "emailWebhookUrl": { "type": "string" }
       }
     },
     "ActivityLog": {

@@ -336,7 +336,7 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
   const [editPrice4Guests, setEditPrice4Guests] = useState(58000);
   const [editPin, setEditPin] = useState('2026');
   const [editDiscount, setEditDiscount] = useState(12);
-  const [editAlertEmail, setEditAlertEmail] = useState('rodrigosanz9@gmail.com');
+  const [editAlertEmail, setEditAlertEmail] = useState('alojamientopasajemontes@gmail.com');
   const [editAlertEmailsEnabled, setEditAlertEmailsEnabled] = useState(true);
   const [editEmailWebhookUrl, setEditEmailWebhookUrl] = useState('');
   const [savingEmailConfig, setSavingEmailConfig] = useState(false);
@@ -384,7 +384,7 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
         setEditPrice4Guests(setts.price4Guests ?? Math.round(setts.baseNightPrice * 1.3));
         setEditPin(setts.hostPin);
         setEditDiscount(setts.discountPercentage);
-        setEditAlertEmail(setts.alertEmail || 'rodrigosanz9@gmail.com');
+        setEditAlertEmail(setts.alertEmail || 'alojamientopasajemontes@gmail.com');
         setEditAlertEmailsEnabled(setts.alertEmailsEnabled !== undefined ? Boolean(setts.alertEmailsEnabled) : true);
         setEditEmailWebhookUrl(setts.emailWebhookUrl || '');
         if (setts.coupons && Array.isArray(setts.coupons)) {
@@ -629,13 +629,14 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
 
   const handleSaveEmailAlerts = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanEmail = editAlertEmail.trim() || 'rodrigosanz9@gmail.com';
+    const cleanEmail = editAlertEmail.trim() || 'alojamientopasajemontes@gmail.com';
     setSavingEmailConfig(true);
     try {
       const updated = await api.updateSettings({
         alertEmail: cleanEmail,
         alertEmailsEnabled: editAlertEmailsEnabled,
         emailWebhookUrl: editEmailWebhookUrl.trim(),
+        alertEmailV2: true,
       });
       setSettings(updated);
       setEditAlertEmail(updated.alertEmail || cleanEmail);
@@ -650,7 +651,7 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
   };
 
   const handleTestEmailAlert = async () => {
-    const cleanEmail = editAlertEmail.trim() || 'rodrigosanz9@gmail.com';
+    const cleanEmail = editAlertEmail.trim() || 'alojamientopasajemontes@gmail.com';
     setTestingEmailAlert(true);
     setEmailTestResult(null);
     try {
@@ -2268,7 +2269,7 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
                   <span>Reservas Abandonadas en Cotización ({abandonedList.length})</span>
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5 max-w-2xl">
-                  Aquí impactan todas las consultas donde el huésped completó sus datos en el Paso 1, vio la cotización en el Paso 2 y presionó <strong>&quot;ABANDONAR RESERVA&quot;</strong>. Las fechas quedan libres y se notifica por email a <strong>rodrigosanz9@gmail.com</strong>.
+                  Aquí impactan todas las consultas donde el huésped completó sus datos en el Paso 1, vio la cotización en el Paso 2 y presionó <strong>&quot;ABANDONAR RESERVA&quot;</strong>. Las fechas quedan libres y se notifica por email a <strong>{editAlertEmail || 'alojamientopasajemontes@gmail.com'}</strong>.
                 </p>
               </div>
             </div>
@@ -3712,7 +3713,7 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
                       required
                       value={editAlertEmail}
                       onChange={(e) => setEditAlertEmail(e.target.value)}
-                      placeholder="rodrigosanz9@gmail.com"
+                      placeholder="alojamientopasajemontes@gmail.com"
                       className="w-full px-3 py-2 text-xs font-bold text-slate-900 border border-sky-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500"
                     />
                   </div>
@@ -3739,7 +3740,7 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
                     <span>Importante para recibir correos sin demoras en Gmail:</span>
                   </p>
                   <p className="text-[11px] text-amber-900 leading-relaxed">
-                    El servicio gratuito de envío web requiere que hagas clic <strong>una única vez</strong> en el botón <strong>&quot;Activate Form&quot;</strong> del correo de verificación que llega a <strong>{editAlertEmail || 'rodrigosanz9@gmail.com'}</strong> (revisá Recibidos, Promociones o Spam). Hacé clic en <strong>&quot;Enviar Email de Prueba / Activar&quot;</strong> abajo para dispararlo o comprobar que ya está activo.
+                    El servicio gratuito de envío web requiere que hagas clic <strong>una única vez</strong> en el botón <strong>&quot;Activate Form&quot;</strong> del correo de verificación que llega a <strong>{editAlertEmail || 'alojamientopasajemontes@gmail.com'}</strong> (revisá Recibidos, Promociones o Spam). Hacé clic en <strong>&quot;Enviar Email de Prueba / Activar&quot;</strong> abajo para dispararlo o comprobar que ya está activo.
                   </p>
                 </div>
 
@@ -3808,7 +3809,7 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
                     <div className="mt-2.5 p-3 rounded-xl bg-white border border-slate-200 space-y-2.5 text-[11px] text-slate-700">
                       <p className="leading-relaxed">
                         Si preferís no depender de servicios externos y querés que los correos salgan <strong>directamente desde tu Gmail</strong> sin límite ni activaciones:
-                        1) Entrá a <strong>script.google.com</strong> con <strong>rodrigosanz9@gmail.com</strong>, creá un proyecto nuevo y pegá este código;
+                        1) Entrá a <strong>script.google.com</strong> con <strong>alojamientopasajemontes@gmail.com</strong>, creá un proyecto nuevo y pegá este código;
                         2) Tocá <strong>Implementar → Nueva implementación → Aplicación web</strong> (acceso: <em>Cualquier persona</em>) y pegá aquí la URL obtenida:
                       </p>
 
@@ -3819,14 +3820,14 @@ export const HostDashboardPage: React.FC<HostDashboardPageProps> = ({ onBackToPu
     .filter(function(k){ return k.charAt(0) !== '_' && k !== 'email'; })
     .map(function(k){ return k + ': ' + d.payload[k]; })
     .join('\\n');
-  MailApp.sendEmail(d.targetEmail || 'rodrigosanz9@gmail.com', d.subject, body);
+  MailApp.sendEmail(d.targetEmail || 'alojamientopasajemontes@gmail.com', d.subject, body);
   return ContentService.createTextOutput(JSON.stringify({ok:true})).setMimeType(ContentService.MimeType.JSON);
 }`}</pre>
                         <button
                           type="button"
                           onClick={() => {
                             navigator.clipboard.writeText(
-                              `function doPost(e) {\n  var d = JSON.parse(e.postData.contents);\n  var body = Object.keys(d.payload || {})\n    .filter(function(k){ return k.charAt(0) !== '_' && k !== 'email'; })\n    .map(function(k){ return k + ': ' + d.payload[k]; })\n    .join('\\n');\n  MailApp.sendEmail(d.targetEmail || 'rodrigosanz9@gmail.com', d.subject, body);\n  return ContentService.createTextOutput(JSON.stringify({ok:true})).setMimeType(ContentService.MimeType.JSON);\n}`
+                              `function doPost(e) {\n  var d = JSON.parse(e.postData.contents);\n  var body = Object.keys(d.payload || {})\n    .filter(function(k){ return k.charAt(0) !== '_' && k !== 'email'; })\n    .map(function(k){ return k + ': ' + d.payload[k]; })\n    .join('\\n');\n  MailApp.sendEmail(d.targetEmail || 'alojamientopasajemontes@gmail.com', d.subject, body);\n  return ContentService.createTextOutput(JSON.stringify({ok:true})).setMimeType(ContentService.MimeType.JSON);\n}`
                             );
                             setCopiedAppsScript(true);
                             setTimeout(() => setCopiedAppsScript(false), 2500);
